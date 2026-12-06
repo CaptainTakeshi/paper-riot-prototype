@@ -1062,7 +1062,13 @@ export class Game {
     this.sfx.sting();
   }
 
-  start(): void {
+  /**
+   * Begin a run. `fresh` says whether this is a new entry on the career sheet or
+   * the same run carrying on: a respawn is the latter, because the hospital bill
+   * already charges for it and counting it again made every death look like a
+   * new run.
+   */
+  start(fresh = true): void {
     this.mode = 'playing';
     this.loadout = new Loadout();
     this.wheelOpen = false;
@@ -1182,8 +1188,10 @@ export class Game {
 
     // A run that begins is a run, whatever happens to it: the career counts it
     // now rather than at the end, so a tab closed mid-wave still leaves a mark.
-    CAREER.runs += 1;
-    saveCareer();
+    if (fresh) {
+      CAREER.runs += 1;
+      saveCareer();
+    }
 
     // A framed page hands out no pointer and no gesture changes its mind. Say so
     // on the first run instead of leaving the mouse looking broken.
@@ -2865,7 +2873,7 @@ export class Game {
   /** ENTER on the death screen. A beat of delay stops a stray click skipping it. */
   respawn(): void {
     if (this.mode === 'over' && this.deathT < 1.1) return;
-    this.start();
+    this.start(false);
   }
 
   private stepLength(): number {
