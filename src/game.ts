@@ -37,6 +37,7 @@ import {
 } from './renderer';
 import { Space } from './space';
 import { castShadows, type Caster, type ShadowBox } from './cast';
+import { GunState, drawGun } from './guns';
 import { STOP_LINE, lightState, nearestRoad } from './traffic';
 import { Weather } from './weather';
 import { WeatherAudio } from './weather-audio';
@@ -57,7 +58,6 @@ import {
 } from './entities';
 import {
   CustomizeState,
-  GunState,
   drawBanner,
   drawBlast,
   drawBuilding,
@@ -67,7 +67,6 @@ import {
   drawCustomize,
   drawEnemy,
   drawFire,
-  drawGun,
   drawSwim,
   drawHeldGun,
   AIR_LIFT,
@@ -1856,6 +1855,8 @@ export class Game {
       canRepair: !!car,
       carHp: car ? car.hp : 0,
       district: this.districtAt(this.cam.x, this.cam.z),
+      skin: this.look.skin,
+      shirt: this.look.shirt,
       x: this.cam.x,
       z: this.cam.z,
       yaw: this.cam.yaw,
@@ -2599,6 +2600,36 @@ export class Game {
     } else {
       this.score += 100;
     }
+    this.dropGear(e);
+  }
+
+  /**
+   * What they were carrying lands where they fell. Cops always bring hardware
+   * and the wanted level decides how much: a chase that runs long enough starts
+   * leaving rifles in the street. Everyone else drops by chance, and what the
+   * district can afford is what the body had on it.
+   */
+  private dropGear(e: Enemy): void {
+    if (e.kind !== 'cop' && Math.random() > 0.55) return;
+    const roll = Math.random();
+    let def: string;
+    if (e.kind === 'cop') {
+      def = this.heat >= 4 ? 'rifle' : this.heat >= 2 ? 'double' : 'revolver';
+    } else if (e.kind === 'civilian') {
+      def = roll < 0.2 ? ['revolver', 'lever', 'double'][Math.floor(Math.random() * 3)] : 'soda';
+    } else {
+      const where = this.districtAt(e.x, e.z);
+      if (where === 'VICE SWEAT' || where === 'PALM SWEAT BEACH') {
+        def = roll < 0.55 ? 'rifle' : 'smg';
+      } else if (where === 'BOGGY BAYOU' || where === 'GATOR GULCH') {
+        def = roll < 0.5 ? 'lever' : 'shotgun';
+      } else {
+        def = roll < 0.5 ? 'uzi' : 'shotgun';
+      }
+    }
+    this.loot.push({ x: e.x, z: e.z, def, seed: this.tick + Math.floor(e.x) });
+    // The street only holds so much paper; the oldest cards blow away.
+    if (this.loot.length > 220) this.loot.splice(0, this.loot.length - 220);
   }
 
   private damage(amount: number): void {
@@ -3416,6 +3447,17 @@ export class Game {
     if (this.mode !== 'playing' || this.wheelOpen) return;
     const l = this.nearestLoot();
     if (!l) return;
+    const d = ITEMS[l.def];
+    if (d.kind === 'weapon' && this.loadout.has(l.def)) {
+      // A gun you already carry is worth its parts, not a second spoke.
+      this.cash += 60;
+      this.cashDelta = 60;
+      this.cashFlash = 1.6;
+      this.loot.splice(this.loot.indexOf(l), 1);
+      this.bannerT = 1.4;
+      this.bannerText = 'SPARE PARTS  +$60';
+      return;
+    }
     if (!this.loadout.add(l.def)) {
       this.bannerT = 1.4;
       this.bannerText = 'NO ROOM';
@@ -4061,10 +4103,9 @@ export class Game {
           flash: this.flash,
           bob: Math.sin(this.bob) * 3.4,
           reload: this.reloadT > 0 ? 1 - this.reloadT / RELOAD_TIME : 0,
-          skin: this.look.skin,
           shirt: this.look.shirt,
+          kind: this.loadout.current.id,
           tone: this.loadout.current.color,
-          long: (this.loadout.current.w ?? 0) >= 3,
         };
         drawGun(ctx, gun);
       } else if (!this.driving && !this.third) {

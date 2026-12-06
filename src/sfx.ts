@@ -163,6 +163,19 @@ export class Sfx {
     } else if (kind === 'smg') {
       this.noiseAt(c, t, 1800 * pitch, 0.22, 0.07);
       this.toneAt(c, t, 'sine', 210, 0.16, 0.07, 95);
+    } else if (kind === 'uzi') {
+      this.noiseAt(c, t, 2200 * pitch, 0.14, 0.05);
+      this.toneAt(c, t, 'square', 260, 0.08, 0.04, 140);
+    } else if (kind === 'revolver') {
+      this.noiseAt(c, t, 1300 * pitch, 0.36, 0.15);
+      this.toneAt(c, t, 'sine', 120, 0.28, 0.18, 38);
+    } else if (kind === 'double') {
+      this.noiseAt(c, t, 800 * pitch, 0.5, 0.3, 'lowpass', 0.75);
+      this.noiseAt(c, t, 2200 * pitch, 0.24, 0.12);
+      this.toneAt(c, t, 'sine', 104, 0.34, 0.26, 40);
+    } else if (kind === 'lever') {
+      this.noiseAt(c, t, 2000 * pitch, 0.32, 0.13);
+      this.toneAt(c, t, 'sine', 138, 0.26, 0.15, 48);
     } else {
       this.noiseAt(c, t, 1400 * pitch, 0.28, 0.1);
       this.toneAt(c, t, 'sine', 180, 0.2, 0.09, 70);

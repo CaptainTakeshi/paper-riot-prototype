@@ -4,7 +4,7 @@
 
 import { PAL, VIEW_H, VIEW_W } from './config';
 import { drawMinimap } from './art';
-import { Pt, paper, paperEllipse, paperRect, paperText, wobble } from './paper';
+import { Pt, paper, paperEllipse, paperRect, paperText, shade, wobble } from './paper';
 
 export interface AppDef {
   id: string;
@@ -66,6 +66,9 @@ export interface PhoneView {
   canRepair: boolean;
   carHp: number;
   district: string;
+  /** The doll's skin and shirt, so the hand holding the phone matches. */
+  skin: string;
+  shirt: string;
   x: number;
   z: number;
   yaw: number;
@@ -647,6 +650,16 @@ export function drawPhone(ctx: CanvasRenderingContext2D, v: PhoneView, t: number
   ctx.fillStyle = 'rgba(18,14,10,0.5)';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
+  // Held out in front of the camera and tipped a little, so it reads as a phone
+  // in a hand rather than a panel stuck to the lens.
+  ctx.save();
+  ctx.translate(P.x + P.w / 2, P.y + P.h / 2);
+  ctx.rotate(-0.045);
+  ctx.translate(-(P.x + P.w / 2), -(P.y + P.h / 2) + 4);
+
+  // Arm and fingers first: they sit behind the handset, curling round it.
+  drawPhoneArm(ctx, v.skin, v.shirt);
+
   paper(ctx, wobble(roundPts(P.x, P.y, P.w, P.h, 46), 1.1, 4000), '#2e2a26', { shadow: 0.5 });
   paper(ctx, roundPts(P.x + 7, P.y + 7, P.w - 14, P.h - 14, 40), '#3a342e', { shadow: 0, stroke: null });
   paperRect(ctx, P.sx, P.sy, P.sw, P.sh, '#f3ecdb', 4002, 0.8, { shadow: 0.18, edge: 1.2 });
@@ -669,11 +682,75 @@ export function drawPhone(ctx: CanvasRenderingContext2D, v: PhoneView, t: number
     drawFooter(ctx, v);
   }
 
+  // The thumb lies over the screen edge, so the phone is clearly in front of
+  // the hand rather than floating next to it.
+  drawPhoneThumb(ctx, v.skin);
+
   paperText(ctx, 'P  CLOSE', P.x + P.w / 2, P.y + P.h + 18, 10, PAL.cream, {
     align: 'center',
     shadow: 0,
     stroke: null,
   });
+  ctx.restore();
+}
+
+/** The arm and hand behind the handset, coming up out of the bottom of frame. */
+function drawPhoneArm(ctx: CanvasRenderingContext2D, skin: string, shirt: string): void {
+  const P = PHONE;
+  paper(
+    ctx,
+    wobble(
+      [
+        [P.x + 210, VIEW_H + 160],
+        [P.x + 480, VIEW_H + 160],
+        [P.x + 480, P.y + P.h + 24],
+        [P.x + 296, P.y + P.h + 4],
+      ],
+      1.4,
+      4010,
+    ),
+    shirt,
+    { shadow: 0.3 },
+  );
+  paperRect(ctx, P.x + 296, P.y + P.h - 10, 170, 34, shade(shirt, -0.2), 4011, 0.8, {
+    shadow: 0.2,
+    edge: 1.2,
+  });
+  // Palm behind the handset, then four fingers curling round the near edge.
+  paperEllipse(ctx, P.x + P.w + 4, P.y + P.h * 0.66, 98, 154, skin, 4012, 1.5, 18, {
+    shadow: 0.26,
+    stroke: PAL.black,
+    edge: 3,
+  });
+  for (let i = 0; i < 4; i++) {
+    paperEllipse(ctx, P.x + P.w + 14, P.y + P.h * 0.4 + i * 58, 27, 35, skin, 4013 + i, 0.9, 8, {
+      shadow: 0.22,
+      stroke: PAL.black,
+      edge: 2.4,
+    });
+  }
+}
+
+/** The thumb across the screen, drawn after the handset so it sits in front. */
+function drawPhoneThumb(ctx: CanvasRenderingContext2D, skin: string): void {
+  const P = PHONE;
+  ctx.save();
+  // Most of the thumb sits off the screen edge, so the card under it stays
+  // readable while the phone still looks gripped.
+  ctx.translate(P.sx + P.sw - 12, P.sy + P.sh * 0.56);
+  ctx.rotate(-0.42);
+  paperEllipse(ctx, 0, 0, 21, 54, skin, 4020, 1.2, 14, {
+    shadow: 0.26,
+    stroke: PAL.black,
+    edge: 3,
+  });
+  ctx.strokeStyle = shade(skin, -0.24);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-9, -18);
+  ctx.lineTo(11, -24);
+  ctx.stroke();
+  ctx.restore();
 }
 
 /** Small helper for the in-world job chip. */
