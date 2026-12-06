@@ -12,6 +12,8 @@ export interface DeathState {
   /** What the hospital charges for putting you back together. */
   bill: number;
   place: string;
+  /** Best-of across every run, so the sheet still has a mark on it. */
+  career: { bestScore: number; bestWave: number };
 }
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
@@ -120,6 +122,15 @@ export function drawDeath(ctx: CanvasRenderingContext2D, s: DeathState): void {
       shadow: 0.45,
       stroke: PAL.black,
     });
+    paperText(
+      ctx,
+      `BEST  ${s.career.bestScore}  ·  WAVE ${s.career.bestWave}`,
+      VIEW_W / 2,
+      558,
+      13,
+      PAL.kraftDark,
+      { align: 'center', shadow: 0.3, stroke: null },
+    );
     ctx.restore();
   }
 

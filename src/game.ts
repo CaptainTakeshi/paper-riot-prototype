@@ -97,6 +97,7 @@ import { DAY_SECONDS, Sky, skyAt } from './daylight';
 import { CockpitState, drawCockpit } from './cockpit';
 import { drawFlareOverlay, drawPaperTexture, sunAngle, sunRidge } from './renderer';
 import { drawDeath } from './death';
+import { CAREER, recordGun, recordRun, recordWave, saveCareer } from './progress';
 import { PAGE_NAMES, PAUSE_COUNT, drawOptions, drawPauseMenu, optionPick, optionRows, pausePick } from './menu';
 import { SETTINGS, dayMul, resetSettings, viewMul } from './settings';
 import { PhoneTask, PhoneView, appDef, drawPhone, formatMoney, phonePick } from './phone';
@@ -492,6 +493,12 @@ export class Game {
 
   bannerT = 0;
   bannerText = '';
+  /**
+   * Set when the browser will not hand over the pointer — a framed preview, or
+   * a lock the page refused. The first run says so once, so a mouse that will
+   * not capture reads as the browser's rule rather than as a broken game.
+   */
+  pointerLockBlocked = false;
 
   swayX = 0;
   swayY = 0;
@@ -983,7 +990,33 @@ export class Game {
     this.bannerText = heal > 0 ? `WAVE ${this.wave} CLEARED  +${heal}` : `WAVE ${this.wave} CLEARED`;
     this.score += 60 * this.wave;
     this.cash += 40 * this.wave;
+    // Banked the moment the ring is empty, so a tab closed between waves keeps
+    // the wave you actually finished.
+    recordWave(this.wave, this.score);
     this.sfx.sting();
+  }
+
+  /**
+   * A spot on dry, open paper for the next wave, far enough out to walk in from.
+   * The ring used to take ten swings at one radius and then spawn wherever the
+   * last one landed — in a narrow street that is the inside of a shopfront, and
+   * a wave standing in a wall is a wave you cannot clear. This widens the ring
+   * before it gives up, and refuses water and walls every time.
+   */
+  private ringSpot(a: number): { x: number; z: number } | null {
+    for (let r = 520; r <= 1100; r += 110) {
+      for (let k = 0; k < 12; k++) {
+        const ang = a + k * (TAU / 12) + (hash(this.wave * 5.7 + r * 0.01 + k) - 0.5) * 0.3;
+        const x = this.cam.x + Math.cos(ang) * r;
+        const z = this.cam.z + Math.sin(ang) * r;
+        // Off the edge of the sheet check, then the same wall test the street
+        // spawns use, with room for a body to stand clear of the wall.
+        if (Math.abs(x) > WORLD - 80 || Math.abs(z) > WORLD - 80) continue;
+        if (this.blocked(x, z, 40)) continue;
+        return { x, z };
+      }
+    }
+    return null;
   }
 
   /** Put the next ring of cut-outs on dry paper, close enough to close in. */
@@ -991,20 +1024,16 @@ export class Game {
     this.wave += 1;
     this.waveState = 'active';
     const n = 2 + this.wave;
-    this.waveTotal = n;
+    let placed = 0;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU + hash(this.wave * 17.3 + i) * 0.7;
-      const r = 500 + hash(this.wave * 9.1 + i * 3.7) * 240;
-      let x = this.cam.x + Math.cos(a) * r;
-      let z = this.cam.z + Math.sin(a) * r;
-      // Dry, open paper only: a wave that spawns inside the bay or a wall is a
-      // wave you cannot clear.
-      for (let k = 0; k < 10 && this.blocked(x, z, 30); k++) {
-        x = this.cam.x + Math.cos(a + k * 0.9) * r;
-        z = this.cam.z + Math.sin(a + k * 0.9) * r;
-      }
-      // From the third wave the law turns up in the ring, and the gun in its
-      // hands is the gun it drops: hardware climbs every couple of waves.
+      const spot = this.ringSpot(a);
+      // No open paper in reach: a smaller ring beats a body inside a wall.
+      if (!spot) continue;
+      // From the third wave the law turns up in the ring. The gun in its hands
+      // is the gun it drops, and the ladder it is drawn from is the wanted
+      // level — which only rises when you drop a cop — so the hardware you face
+      // is hardware you paid for.
       const kind =
         this.wave >= 3 && i % 4 === 1
           ? 'cop'
@@ -1013,11 +1042,21 @@ export class Game {
             : this.wave >= 2 && i % 2 === 1
               ? 'runner'
               : 'walker';
-      const e = makeEnemy(kind, x, z);
+      const e = makeEnemy(kind, spot.x, spot.z);
       e.speed *= 1 + 0.05 * (this.wave - 1);
-      if (kind === 'cop') e.gun = this.copGun(this.wave <= 4 ? 1 : this.wave <= 6 ? 2 : 4);
+      if (kind === 'cop') e.gun = this.copGun(this.heat);
       this.enemies.push(e);
+      placed += 1;
     }
+    // An empty ring would clear on the next tick and skip the beat between
+    // waves; let the clear state run its countdown and try again.
+    if (!placed) {
+      this.wave -= 1;
+      this.waveState = 'clear';
+      this.waveT = 1.2;
+      return;
+    }
+    this.waveTotal = placed;
     this.bannerT = 1.8;
     this.bannerText = `WAVE ${this.wave}`;
     this.sfx.sting();
@@ -1139,6 +1178,18 @@ export class Game {
           i,
         );
       }
+    }
+
+    // A run that begins is a run, whatever happens to it: the career counts it
+    // now rather than at the end, so a tab closed mid-wave still leaves a mark.
+    CAREER.runs += 1;
+    saveCareer();
+
+    // A framed page hands out no pointer and no gesture changes its mind. Say so
+    // on the first run instead of leaving the mouse looking broken.
+    if (this.pointerLockBlocked) {
+      this.bannerT = 3.4;
+      this.bannerText = 'DRAG TO LOOK — THIS PAGE REFUSED THE MOUSE';
     }
   }
 
@@ -2738,6 +2789,11 @@ export class Game {
     for (const b of this.buildings) {
       const dx = e.x - b.x;
       const dz = e.z - b.z;
+      // The other building tests cull on the same plan distance before doing any
+      // arithmetic. A box wider than the building's own half-width cannot hold
+      // the contact circle, so this skips nothing that could have collided.
+      const reach = b.w + e.radius;
+      if (Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
       const rad = b.w * BUILDING_R + e.radius * 0.5;
       const d = Math.hypot(dx, dz);
       if (d >= rad) continue;
@@ -2786,6 +2842,9 @@ export class Game {
       this.mode = 'over';
       this.sfx.drive(0, 0);
       this.deathT = 0;
+      // Fold the run into the career before anything else touches the state: the
+      // death screen reads the best-of from the same record.
+      recordRun(this.score, this.kills, this.wavesSurvived());
       this.medBill = Math.max(50, Math.min(400, Math.round((this.cash * 0.1) / 10) * 10));
       this.shootHeld = false;
       this.keys.clear();
@@ -2793,6 +2852,14 @@ export class Game {
         document.exitPointerLock();
       }
     }
+  }
+
+  /**
+   * Waves finished. The wave standing in the street does not count until its
+   * ring is empty, so dying on wave seven is a career best of six.
+   */
+  private wavesSurvived(): number {
+    return Math.max(0, this.waveState === 'active' ? this.wave - 1 : this.wave);
   }
 
   /** ENTER on the death screen. A beat of delay stops a stray click skipping it. */
@@ -3577,11 +3644,13 @@ export class Game {
     this.talkLine += 1;
     if (this.talkLine < n.def.lines.length) return;
     this.talkNpc = null;
-    if (n.def.gift && !n.talked) {
+    const gift = n.def.gift;
+    if (gift && !n.talked) {
       n.talked = true;
-      if (this.loadout.add(n.def.gift)) {
+      if (this.loadout.add(gift)) {
+        recordGun(gift);
         this.bannerT = 1.7;
-        this.bannerText = `GOT ${ITEMS[n.def.gift].name}`;
+        this.bannerText = `GOT ${ITEMS[gift].name}`;
       }
     }
   }
@@ -3626,7 +3695,9 @@ export class Game {
     const i = this.loot.indexOf(l);
     if (i >= 0) this.loot.splice(i, 1);
     this.bannerT = 1.3;
-    this.bannerText = ITEMS[l.def].name;
+    // The first time a gun is ever picked up it goes on the career sheet, so the
+    // title card can say how much of the arsenal has been found.
+    this.bannerText = recordGun(l.def) ? `${ITEMS[l.def].name}  NEW` : ITEMS[l.def].name;
   }
 
   /** TAB down: the wheel comes up and the world drops to a crawl. */
@@ -4520,7 +4591,14 @@ export class Game {
       }
     }
 
-    if (this.mode === 'title') drawTitle(ctx, this.clock);
+    if (this.mode === 'title') {
+      drawTitle(ctx, this.clock, {
+        bestWave: CAREER.bestWave,
+        bestScore: CAREER.bestScore,
+        bodies: CAREER.bodies,
+        guns: CAREER.guns.length,
+      });
+    }
     if (this.mode === 'customize') {
       const st: CustomizeState = {
         look: this.look,
@@ -4541,6 +4619,7 @@ export class Game {
         bodies: this.kills,
         bill: this.medBill,
         place: this.districtName,
+        career: { bestScore: CAREER.bestScore, bestWave: CAREER.bestWave },
       });
     }
     if (this.talkNpc) drawDialogue(ctx, this.talkNpc, this.talkLine);

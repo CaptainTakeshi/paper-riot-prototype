@@ -23,6 +23,14 @@ export interface ItemDef {
   pants?: string;
 }
 
+/**
+ * The balance contract, so a gun's tier can be read before it is fired. Every
+ * weapon is set from the same two anchors: hits to drop a walker (60 hp) and
+ * hits to drop a bruiser (150 hp). dps is dmg x rate and ignores the reload, so
+ * the magazine is the other half of the trade — the double barrel wins the first
+ * bruiser in one and then stands there empty. The README carries the table; if a
+ * number moves here, move it there too.
+ */
 export const ITEMS: Record<string, ItemDef> = {
   pistol: {
     id: 'pistol',

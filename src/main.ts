@@ -14,6 +14,12 @@ const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
 
 const game = new Game();
 
+// A framed page (a preview pane, an embedded build) will not hand over the
+// pointer, and no gesture changes its mind. The first run says so once rather
+// than letting the mouse look broken; a lock refused later is caught by the
+// pointerlockerror listener below.
+game.pointerLockBlocked = window.self !== window.top;
+
 /**
  * The reel plays the first time the tab is opened, then stays out of the way
  * of reloads; a new session (a new tab) gets it again.
@@ -74,6 +80,19 @@ function requestLock(ev: MouseEvent): void {
   } catch {
     // Pointer lock is optional; dragging still turns the camera.
   }
+}
+
+// Sound is handed over on the first real gesture, whatever it is: a click, a key
+// or a tap. Waiting for one particular click made the opening feel broken for
+// anyone who pressed a key first.
+for (const type of ['pointerdown', 'keydown', 'touchstart']) {
+  window.addEventListener(
+    type,
+    () => {
+      if (SETTINGS.sound) unlockAudio();
+    },
+    { passive: true },
+  );
 }
 
 canvas.addEventListener('mousedown', (ev) => {
@@ -167,6 +186,15 @@ document.addEventListener('pointerlockchange', () => {
   // The page's download link can't be clicked with the mouse captured, so it
   // fades out for the run and returns the moment the pointer is let go.
   document.body.classList.toggle('locked', game.pointerLocked);
+});
+
+document.addEventListener('pointerlockerror', () => {
+  game.pointerLockBlocked = true;
+  // Only a run in progress needs telling; a menu would eat the line.
+  if (game.mode === 'playing') {
+    game.bannerT = 2.8;
+    game.bannerText = 'DRAG TO LOOK — POINTER LOCK REFUSED';
+  }
 });
 
 canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());

@@ -92,14 +92,43 @@ replay it from the pause menu.
 
 This is a prototype, so:
 
-- No saves and no progression. Close the tab and the run is gone.
-- No multiplayer, no accounts, nothing online.
-- Enemy and weapon balance is whatever felt right on the day it was written.
-- Cops escalate because they were told to, not because the numbers are fair.
-- The wave mode can corner you in geometry that open street doesn't.
-- Audio starts only after a click, because browsers require a gesture.
-- Pointer lock is refused inside an iframe or a preview pane — drag-to-look is
-  the fallback and it works fine.
+- **The live run is not saved.** Close the tab mid-wave and that run is gone.
+  What does survive is the career — best wave, best score, bodies dropped and the
+  guns you have found — kept in `localStorage` next to the options and written on
+  the title card and the death screen. A finished wave is banked the moment the
+  ring empties, so the wave you actually cleared is never lost.
+- No multiplayer, no accounts, nothing online. It is one HTML file with no server
+  behind it; that is the design, not an oversight.
+- **Balance is set against a table, not a mood.** Every gun's damage, magazine and
+  rate come from the same two anchors — hits to drop a walker (60 hp) and hits to
+  drop a bruiser (150 hp) — so a gun's tier is readable before you fire it:
+
+  | gun | dmg | rate/s | dps | walker | cop (80) | bruiser |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | TAPE PISTOL | 30 | 6.5 | 195 | 2 | 3 | 5 |
+  | SWAMP SMG | 20 | 12 | 240 | 3 | 4 | 8 |
+  | POCKET BUZZ | 12 | 18 | 216 | 5 | 7 | 13 |
+  | GATOR BREACHER | 95 | 1.7 | 162 | 1 | 1 | 2 |
+  | SALTWATER SIX | 72 | 2.0 | 144 | 1 | 2 | 3 |
+  | PALMETTO AR | 42 | 8 | 336 | 2 | 2 | 4 |
+  | BAYOU LEVER | 100 | 1.5 | 150 | 1 | 1 | 2 |
+  | DOUBLE TROUBLE | 150 | 1.3 | 195 | 1 | 1 | 1 |
+
+  The numbers live in `src/inventory.ts`. Rate is rounds a second and dps ignores
+  the reload, so the magazine is the other half of the trade: the double barrel
+  wins its bruiser in one and then stands there empty.
+- **Cops escalate on your tab, not a schedule.** The wanted level is the only
+  thing that decides what the law carries — no heat, a revolver; two stars, a
+  double barrel; four, a rifle — and heat only comes from what you did: a dead
+  cop, a dead civilian. Wave cops draw from the same ladder, so a run's first one
+  always has a revolver and rifles only turn up after you have dropped four.
+- **A wave walks in on open paper.** Ring spawns test dry ground and clear walls
+  and widen the ring instead of dropping a body inside a shopfront, so wave mode
+  cannot hand you a ring you have no way to reach.
+- Sound starts on your first real gesture — a click, a key or a tap, wherever it
+  lands — because browsers will not start an audio context before one.
+- Pointer lock is refused inside an iframe or a preview pane. The game says so on
+  the first run; drag-to-look carries it from there.
 
 If something breaks, it's a prototype. That's the deal.
 

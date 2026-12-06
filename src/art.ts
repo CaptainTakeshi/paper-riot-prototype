@@ -896,7 +896,15 @@ function jitteredWord(
   }
 }
 
-export function drawTitle(ctx: CanvasRenderingContext2D, t: number): void {
+/** What the career sheet knows, for the line under the controls card. */
+export interface TitleCareer {
+  bestWave: number;
+  bestScore: number;
+  bodies: number;
+  guns: number;
+}
+
+export function drawTitle(ctx: CanvasRenderingContext2D, t: number, career?: TitleCareer): void {
   ctx.fillStyle = 'rgba(28,22,17,0.42)';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
@@ -921,6 +929,20 @@ export function drawTitle(ctx: CanvasRenderingContext2D, t: number): void {
     shadow: 0,
     stroke: null,
   });
+
+  // What the last sessions added up to. The run itself is not saved, but the
+  // best of it is, and a blank title card after a good night is a bug.
+  if (career && career.bodies > 0) {
+    paperText(
+      ctx,
+      `BEST WAVE ${career.bestWave}   ·   BODIES ${career.bodies}   ·   GUNS ${career.guns}/8`,
+      VIEW_W / 2,
+      556,
+      15,
+      PAL.ink,
+      { align: 'center', shadow: 0.2, stroke: null },
+    );
+  }
 
   const pulse = 0.55 + Math.sin(t * 3.4) * 0.45;
   ctx.globalAlpha = pulse;
