@@ -35,8 +35,47 @@ when you let go, so it doesn't sit on the HUD.
 
 **From source** (see [Run it yourself](#run-it-yourself)).
 
-Desktop with a mouse, please. It runs without pointer lock (drag to look) but
-it's a lot nicer with it. Chrome, Edge or Firefox.
+Desktop is where it's happiest: a mouse, and pointer lock to keep it. Chrome,
+Edge or Firefox.
+
+**On a phone or a tablet** it plays with thumbs — the touch pad comes up by
+itself on a coarse pointer, nothing to switch on. See
+[On a phone or a tablet](#on-a-phone-or-a-tablet).
+
+---
+
+## On a phone or a tablet
+
+Open the site on the device and it works out it's being thumbed. A floating
+stick sits at the bottom left and the rest of the screen is the look; fire, use,
+jump and reload are under the right thumb, and the menus (pause, map, phone,
+wheel) run across the top right, out of the way of a fight. In a shop the same
+corner becomes **BUY** and **EXIT**, and a tap anywhere puts the weapon wheel
+away with the spoke it was on.
+
+The controls are drawn on the same 1280×720 canvas as the HUD, so they scale
+with the game instead of drifting off it on an odd-shaped screen, and the taps
+on menus and the reel go through the same handler a mouse click does — there is
+only one set of menus to keep correct.
+
+- **Landscape, always.** It's a 16:9 game. Held upright, the page asks you to
+turn it rather than squeeze the street into a strip.
+- **Install it.** Chrome and Android browsers offer *Add to home screen*; Safari
+  uses Share → *Add to Home Screen*. The manifest launches it fullscreen in
+  landscape, and it plays offline because the whole game is the page.
+- **Android build.** The [Mobile builds
+  workflow](.github/workflows/mobile.yml) assembles a debug APK: Actions tab →
+  *Mobile builds* → *Run workflow*, then take `paper-riot-android-debug-apk`
+  from the run. It's a debug build, so sideload it rather than expecting Play
+  Store anything.
+- **iOS build.** Same workflow, macOS runner: it emits an unsigned `.app` you
+  can open in Xcode and sign. There is no IPA in the artifacts and there can't
+  be one from CI — an IPA needs a certificate and a provisioning profile from an
+  Apple account. On an iPhone, install from Safari instead.
+
+Both shells are the [Capacitor](https://capacitorjs.com) wrapper around the same
+single html file the browser gets, so there is one build of the game and three
+ways to hold it.
 
 ---
 
@@ -89,6 +128,10 @@ it's a lot nicer with it. Chrome, Edge or Firefox.
 | `SPACE` | jump / handbrake / dive |
 | `CTRL` or `C` | crouch |
 | `ESC` | pause / options |
+
+On a touch screen the same moves are on screen: stick (left) to walk, drag
+(right) to look, and **FIRE · USE · JUMP · RELOAD** on the right with the menu
+row along the top.
 
 The opening reel plays once per tab. Click for sound, any key skips it. You can
 replay it from the pause menu.
@@ -161,6 +204,24 @@ That writes:
 - `dist/` — the normal built site (`index.html` + hashed JS + the character sheet)
 - `release/paper-riot.html` — the whole game in one file, tracked in git on purpose
 - `dist/paper-riot.html` — the same file, served by Pages as a download
+
+### The phone builds
+
+```bash
+bun run mobile     # release build, then copy it to mobile/www for the shells
+bun run android    # mobile, then cap sync android
+bun run ios        # mobile, then cap sync ios
+```
+
+`capacitor.config.json` points both shells at `mobile/www`, which holds one
+file: the single-file game. `android/` and `ios/` are generated (`cap add …`) and
+gitignored — CI makes them from scratch on every run, so nothing native is
+checked in and nothing can drift from the web build.
+
+On a Mac, `bun run ios` then `cap open ios` gives you the Xcode project to sign
+and run on a device. On Windows you can add and sync the iOS project but not
+build it: that needs Xcode. The Android shell needs a JDK and the Android SDK;
+CI has both.
 
 `bun run build` alone stops at `dist/` if you don't want the single-file pack.
 The packer is `scripts/build-standalone.mjs`: it inlines the bundle and turns the

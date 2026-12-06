@@ -9,9 +9,16 @@
     "preview": "vite preview --host 127.0.0.1 --port 5176",
     "standalone": "bun scripts/build-standalone.mjs",
     "release": "bun run build && bun run standalone",
+    "mobile": "bun run release && bun scripts/build-mobile.mjs",
+    "android": "bun run mobile && cap sync android",
+    "ios": "bun run mobile && cap sync ios",
     "ship": "bun scripts/release.mjs"
   },
   "devDependencies": {
+    "@capacitor/android": "^6",
+    "@capacitor/cli": "^6",
+    "@capacitor/core": "^6",
+    "@capacitor/ios": "^6",
     "typescript": "^5.6.3",
     "vite": "^5.4.10"
   }

@@ -5,6 +5,7 @@ import { IntroAudio } from './intro-audio';
 import { paperText } from './paper';
 import { unlockAudio } from './ring';
 import { SETTINGS, resScale, sensMul } from './settings';
+import { Touch } from './touch';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 
@@ -56,6 +57,19 @@ const SENS_DRAG = 0.0030;
 let dragging = false;
 let mapDragging = false;
 
+const touch = new Touch();
+// The overlay drives the same key set the keyboard does, so one movement path
+// serves both and no game code had to learn about fingers.
+touch.onKey = (key, down) => {
+  if (down) game.keys.add(key);
+  else game.keys.delete(key);
+};
+// With no overlay up a tap is a click: the reel, the menus, a respawn, the map.
+touch.onTap = (x, y) => {
+  if (skipsIntro()) return;
+  press(x, y, 0);
+};
+
 /**
  * Where a pointer event lands in 1280x720 game units, kept on the game so the
  * menu draws its hover from the same spot. Every click reads its own position: a
@@ -95,35 +109,31 @@ for (const type of ['pointerdown', 'keydown', 'touchstart']) {
   );
 }
 
-canvas.addEventListener('mousedown', (ev) => {
-  aim(ev);
-  // The browser only grants sound after a real gesture; this is that gesture.
-  // With sound switched off there is nothing to buy, so the click just skips.
-  const arming = ev.isTrusted && !intro.armed && SETTINGS.sound;
-  if (ev.isTrusted) {
-    unlockAudio();
-    intro.armed = true;
-  }
-  // On the reel the first click buys the sound, and only the next one skips.
-  if (!intro.done && arming) return;
-  if (skipsIntro()) return;
+/**
+ * A press at a point in game units: what a click and a tap do. The mouse path
+ * calls it after taking the pointer, the touch path calls it whenever no
+ * on-screen control is under the finger.
+ */
+function press(x: number, y: number, button: number): void {
+  game.mouseX = x;
+  game.mouseY = y;
   if (game.mapOpen) {
-    if (ev.button === 0) {
+    if (button === 0) {
       mapDragging = true;
-      game.mapDragStart(game.mouseX, game.mouseY);
+      game.mapDragStart(x, y);
     }
     return;
   }
   if (game.phoneOpen) {
-    if (ev.button === 0) game.phoneClick(game.mouseX, game.mouseY);
+    if (button === 0) game.phoneClick(x, y);
     return;
   }
   if (game.mode === 'paused') {
-    game.uiClick(game.mouseX, game.mouseY);
+    game.uiClick(x, y);
     return;
   }
   if (game.talkNpc) {
-    if (ev.button === 0) game.interact();
+    if (button === 0) game.interact();
     return;
   }
   if (game.wheelOpen) return;
@@ -142,13 +152,28 @@ canvas.addEventListener('mousedown', (ev) => {
   }
   // In a shop the trigger buys: the crosshair picks the card, the click takes it.
   if (game.interior) {
-    if (ev.button === 0) game.interiorBuy();
+    if (button === 0) game.interiorBuy();
     return;
   }
   dragging = true;
-  if (ev.button === 0) {
-    game.shootHeld = true;
-    if (!game.pointerLocked) requestLock(ev);
+  if (button === 0) game.shootHeld = true;
+}
+
+canvas.addEventListener('mousedown', (ev) => {
+  aim(ev);
+  // The browser only grants sound after a real gesture; this is that gesture.
+  // With sound switched off there is nothing to buy, so the click just skips.
+  const arming = ev.isTrusted && !intro.armed && SETTINGS.sound;
+  if (ev.isTrusted) {
+    unlockAudio();
+    intro.armed = true;
+  }
+  // On the reel the first click buys the sound, and only the next one skips.
+  if (!intro.done && arming) return;
+  if (skipsIntro()) return;
+  press(game.mouseX, game.mouseY, ev.button);
+  if (!game.pointerLocked && game.mode === 'playing' && !game.interior && !game.mapOpen && !game.phoneOpen) {
+    requestLock(ev);
   }
 });
 
@@ -344,6 +369,7 @@ window.addEventListener('keyup', (ev) => {
 window.addEventListener('blur', () => {
   game.keys.clear();
   game.shootHeld = false;
+  touch.release();
   // A wheel held open across an alt-tab would keep the run in slow motion with
   // the key stuck down: put it away instead of equipping whatever was under it.
   game.closeWheel(false);
@@ -404,6 +430,9 @@ function frame(now: number): void {
   const onReel = !intro.done;
   introAudio.sync(onReel ? intro.t : null);
 
+  // A menu over the overlay must not leave a thumb's movement held down.
+  if (!touch.up(game) && touch.holding()) touch.dropKeys();
+
   if (onReel) {
     // The reel freezes the run, so nothing else would drive the weather down:
     // a replay begun in the rain played under the whole film, and a strike in
@@ -418,6 +447,7 @@ function frame(now: number): void {
     game.render(ctx, dt);
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    touch.draw(ctx, game);
   }
 
   fpsT += dt;
@@ -441,3 +471,23 @@ function frame(now: number): void {
 }
 
 requestAnimationFrame(frame);
+
+// Phones want the whole screen and the long edge: both are best-effort (iPhone
+// Safari has no element fullscreen) and neither is needed to play.
+let askedFullscreen = false;
+canvas.addEventListener('pointerdown', (ev) => {
+  if (askedFullscreen || ev.pointerType === 'mouse') return;
+  askedFullscreen = true;
+  try {
+    const el = document.documentElement;
+    // Orientation lock is not in the DOM typings, and not every browser has it.
+    const orientation = screen.orientation as
+      | (ScreenOrientation & { lock?: (o: string) => Promise<void> })
+      | undefined;
+    void el.requestFullscreen?.().then(() => orientation?.lock?.('landscape')).catch(() => undefined);
+  } catch {
+    // A phone that will not go fullscreen still plays.
+  }
+});
+
+touch.attach(canvas, game);

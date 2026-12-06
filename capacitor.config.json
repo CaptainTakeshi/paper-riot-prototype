@@ -1,0 +1,15 @@
+{
+  "appId": "com.captaintakeshi.paperriot",
+  "appName": "Paper Riot",
+  "webDir": "mobile/www",
+  "backgroundColor": "#17130f",
+  "android": {
+    "backgroundColor": "#17130f",
+    "allowMixedContent": false
+  },
+  "ios": {
+    "backgroundColor": "#17130f",
+    "contentInset": "never",
+    "scrollEnabled": false
+  }
+}

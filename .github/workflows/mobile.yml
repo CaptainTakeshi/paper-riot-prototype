@@ -1,0 +1,97 @@
+# The phone builds.
+#
+# Both jobs wrap the same single html file the browser gets, so there is one
+# build of the game and three ways to hold it. Nothing here is signed: the APK
+# is a debug build (sideload it) and the iOS app is unsigned by design — an IPA
+# needs an Apple certificate and a provisioning profile, which only the account
+# holder has.
+#
+# Run it from the Actions tab, or it fires itself when a release is published.
+name: Mobile builds
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+jobs:
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Build the game
+        run: bun run mobile
+
+      - name: Add the Android shell
+        run: npx --no-install cap add android
+
+      - name: Sync it with the build
+        run: npx --no-install cap sync android
+
+      - name: Assemble a debug APK
+        run: cd android && ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paper-riot-android-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  ios:
+    name: iOS app (unsigned)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Build the game
+        run: bun run mobile
+
+      - name: Add the iOS shell
+        run: npx --no-install cap add ios
+
+      - name: Sync it with the build
+        run: npx --no-install cap sync ios
+
+      - name: Build without signing
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Pack the .app
+        run: |
+          cd build/Build/Products/Release-iphoneos
+          ditto -c -k --sequesterRsrc --keepParent App.app "$GITHUB_WORKSPACE/paper-riot-ios-unsigned.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paper-riot-ios-unsigned
+          path: paper-riot-ios-unsigned.zip
+          if-no-files-found: error

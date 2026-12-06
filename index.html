@@ -2,8 +2,17 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
     <title>Paper Riot</title>
+    <meta name="theme-color" content="#17130f" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body {
@@ -13,11 +22,19 @@
         font-family: "Arial Black", Impact, sans-serif;
         -webkit-user-select: none;
         user-select: none;
+        -webkit-text-size-adjust: 100%;
       }
+      /* A phone drags the page and zooms it with two fingers unless told
+         otherwise; the game wants every gesture for itself. */
+      html { touch-action: none; overscroll-behavior: none; }
       body {
+        position: fixed;
+        inset: 0;
         display: flex;
         align-items: center;
         justify-content: center;
+        overscroll-behavior: none;
+        -webkit-tap-highlight-color: transparent;
       }
       #game {
         display: block;
@@ -78,6 +95,49 @@
         opacity: 0;
         pointer-events: none;
       }
+      /* A finger has no pointer to lock, and the chip would sit on the pause
+         button: on a phone the game is played here, not downloaded beside
+         itself. The release page carries the APK instead. */
+      @media (pointer: coarse) {
+        #download { display: none; }
+      }
+      /* The game is 16:9. A phone held the wrong way gets asked to turn it
+         rather than being squashed into a letterbox the size of a stamp. */
+      #rotate {
+        position: fixed;
+        inset: 0;
+        z-index: 9;
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        padding: 32px;
+        background: #17130f;
+        color: #faf6ec;
+        text-align: center;
+      }
+      #rotate b {
+        display: block;
+        font-size: 22px;
+        letter-spacing: 0.6px;
+      }
+      #rotate span {
+        display: block;
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 13px;
+        font-weight: normal;
+        letter-spacing: 0.3px;
+        color: #b6a992;
+      }
+      #rotate .arrow {
+        font-size: 42px;
+        line-height: 1;
+        transform: rotate(90deg);
+      }
+      @media (pointer: coarse) and (orientation: portrait) {
+        #rotate { display: flex; }
+      }
     </style>
   </head>
   <body>
@@ -86,6 +146,11 @@
       <b>DOWNLOAD THE GAME</b>
       <span>one file &middot; 1.2&nbsp;MB &middot; plays offline</span>
     </a>
+    <div id="rotate">
+      <div class="arrow">&#10140;</div>
+      <b>TURN THE PHONE SIDEWAYS</b>
+      <span>paper riot is wide, and so is the street</span>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

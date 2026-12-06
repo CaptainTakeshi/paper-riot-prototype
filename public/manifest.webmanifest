@@ -1,0 +1,19 @@
+{
+  "name": "Paper Riot",
+  "short_name": "Paper Riot",
+  "description": "A cut-out paper FPS. Runs offline in one file.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#17130f",
+  "theme_color": "#17130f",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any maskable"
+    }
+  ]
+}

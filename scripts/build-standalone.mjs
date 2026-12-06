@@ -39,10 +39,14 @@ const inlined = html.replace(tag, `<script type="module">\n${code}\n</script>`);
 const out = inlined.replace(/<a id="download"[\s\S]*?<\/a>\s*/, '');
 if (out === inlined) throw new Error('download link not found to strip');
 
+// A downloaded file has no sibling manifest to fetch, and the browser would say
+// so in the console on every open.
+const quiet = out.replace(/\s*<link rel="manifest"[^>]*>/, '');
+
 const releaseDir = join(root, 'release');
 mkdirSync(releaseDir, { recursive: true });
 const releaseFile = join(releaseDir, 'paper-riot.html');
-writeFileSync(releaseFile, out);
+writeFileSync(releaseFile, quiet);
 
 // Also drop it in dist, so the pages build serves it as a download too.
 copyFileSync(releaseFile, join(dist, 'paper-riot.html'));
