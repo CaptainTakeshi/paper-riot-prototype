@@ -22,9 +22,11 @@ obviously. It was never going to be anything else.
 ### ▶ https://captaintakeshi.github.io/paper-riot-prototype/
 
 **Offline, one file:** download
-[`release/paper-riot.html`](https://github.com/CaptainTakeshi/paper-riot-prototype/raw/main/release/paper-riot.html)
-and open it. About 1.2 MB, no install, no server, no internet. Everything —
-code, art, the character sheet — is inside that one file. Same file the site
+[`paper-riot.html` (v0.1.0)](https://github.com/CaptainTakeshi/paper-riot-prototype/releases/download/v0.1.0/paper-riot.html)
+and open it. That's the release asset, pinned to the tag — the
+[releases page](https://github.com/CaptainTakeshi/paper-riot-prototype/releases)
+has it too. About 1.2 MB, no install, no server, no internet. Everything —
+code, art, the character sheet — is inside that one file. Same build the site
 serves at `/paper-riot.html`.
 
 The game page has a **DOWNLOAD THE GAME** button in the top-right corner that
