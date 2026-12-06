@@ -5,8 +5,9 @@
 import { EYE, PAL, VIEW_H, VIEW_W } from './config';
 import { Cam, fillGroundQuad, projectAt } from './renderer';
 import { hash, paperEllipse, paperRect, paperText } from './paper';
-import { drawEnemy } from './art';
+import { drawEnemy, shopGlass } from './art';
 import { CIV_LOOKS } from './entities';
+import { mixHex } from './daylight';
 
 export type ShopKind = 'guns' | 'clothes' | 'food';
 
@@ -28,6 +29,8 @@ export interface ShopDef {
   wall: string;
   /** The wall behind the counter, one shade warmer than the others. */
   back: string;
+  /** The painted shopfront on the street, under the sign. */
+  base: string;
   floor: string;
   rug: string;
   items: ShopItem[];
@@ -45,6 +48,7 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
     motto: 'NO REFUNDS. NO PAPERWORK.',
     wall: '#8d8069',
     back: '#7a6e58',
+    base: '#6f5a41',
     floor: '#a99a80',
     rug: '#6b5a44',
     items: [
@@ -60,6 +64,7 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
     motto: 'EVERYTHING IS LINEN NOW.',
     wall: '#c9b7a0',
     back: '#b8a48b',
+    base: '#a24a41',
     floor: '#cbb99a',
     rug: '#9d8567',
     items: [
@@ -75,6 +80,7 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
     motto: 'PRESSED FLAT. SERVED WARM.',
     wall: '#9aa07a',
     back: '#87906a',
+    base: '#4e7b3f',
     floor: '#b3b28c',
     rug: '#7d7a55',
     items: [
@@ -86,15 +92,24 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
 };
 
 /** The room, in world units, with the counter along the far side. */
-export const ROOM = { x0: -300, x1: 300, z0: -260, z1: 240, h: 200 };
+export const ROOM = { x0: -300, x1: 300, z0: -340, z1: 240, h: 200 };
 /** Where you may walk: short of the counter, and off the shop's own walls. */
-export const WALK = { x0: -200, x1: 200, z0: -96, z1: 196 };
+export const WALK = { x0: -200, x1: 200, z0: -140, z1: 196 };
 /** Where you arrive, looking at the counter (yaw 0 faces +z). */
 export const ENTRY = { x: 0, z: 150, yaw: Math.PI };
-/** The cards stand on the counter at this height and depth. */
-const CARD_Y = 84;
-const CARD_Z = -150;
-const COUNTER_Z = -124;
+/**
+ * The cards stand on the counter at this height and depth. The height is set so
+ * that a level look puts the middle of the screen on a card: a card is 32 tall
+ * and the eye sits at 62, so 76 straddles the aim instead of floating above it.
+ */
+const CARD_Y = 76;
+const CARD_Z = -214;
+const COUNTER_Z = -190;
+const COUNTER_TOP = 62;
+/** Card size and pitch, in world units. */
+const CARD_W = 56;
+const CARD_H = 32;
+const CARD_STEP = 78;
 
 /** The screen rectangle of one price card, so the aim can pick it. */
 export interface CardRect {
@@ -110,11 +125,11 @@ export function cardRects(cam: Cam, kind: ShopKind): CardRect[] {
   const items = SHOPS[kind].items;
   const out: CardRect[] = [];
   for (let i = 0; i < items.length; i++) {
-    const x = -150 + i * 100;
+    const x = ((items.length - 1) / 2) * -CARD_STEP + i * CARD_STEP;
     const p = projectAt(cam, x, CARD_Z, CARD_Y);
     if (!p) continue;
-    const w = 92 * p.s;
-    const h = 54 * p.s;
+    const w = CARD_W * p.s;
+    const h = CARD_H * p.s;
     // Centred on the card's anchor, so a level look at the counter puts the
     // middle of the screen on a card instead of under one.
     out.push({ i, x: p.x - w / 2, y: p.y - h / 2, w, h });
@@ -122,15 +137,26 @@ export function cardRects(cam: Cam, kind: ShopKind): CardRect[] {
   return out;
 }
 
-/** Which card the middle of the screen is on, or -1. */
+/**
+ * Which card the middle of the screen is on, or -1. An even row of cards has a
+ * seam down the middle, so the aim takes the card it is nearest across rather
+ * than requiring the reticle to be inside one: look at the row, not between it.
+ */
 export function pickCard(cam: Cam, kind: ShopKind): number {
   const cx = VIEW_W / 2;
   const cy = VIEW_H / 2;
-  const rects = cardRects(cam, kind);
-  for (const r of rects) {
-    if (cx >= r.x - 14 && cx <= r.x + r.w + 14 && cy >= r.y - 14 && cy <= r.y + r.h + 14) return r.i;
+  let best = -1;
+  let bestGap = Infinity;
+  for (const r of cardRects(cam, kind)) {
+    // The reticle has to be at the row's height at all.
+    if (cy < r.y - 18 || cy > r.y + r.h + 18) continue;
+    const gap = cx < r.x ? r.x - cx : cx > r.x + r.w ? cx - (r.x + r.w) : 0;
+    if (gap < bestGap) {
+      bestGap = gap;
+      best = r.i;
+    }
   }
-  return -1;
+  return bestGap <= 90 ? best : -1;
 }
 
 /**
@@ -147,7 +173,9 @@ function wall(
   bx: number,
   bz: number,
   h: number,
+  /** A hex colour: the shading happens once, inside, per panel. */
   fill: string,
+  bias: number,
   seed: number,
 ): void {
   const N = 12;
@@ -170,12 +198,16 @@ function wall(
     ctx.lineTo(p3.x, p3.y);
     ctx.closePath();
     // The paper stock is not uniform: every panel takes a breath of its own.
-    ctx.fillStyle = shadeOf(fill, (hash(seed + i * 3.7) - 0.5) * 0.12);
+    ctx.fillStyle = shadeOf(fill, bias + (hash(seed + i * 3.7) - 0.5) * 0.12);
     ctx.fill();
   }
 }
 
 function shadeOf(hex: string, amt: number): string {
+  // Only a hex can be shaded. Anything already resolved (an rgb string) is
+  // handed straight back — shading it used to build rgb(NaN,...) and leave the
+  // last colour in the brush, which is why the side walls went dark.
+  if (!hex.startsWith('#')) return hex;
   const n = parseInt(hex.slice(1), 16);
   const r = Math.max(0, Math.min(255, ((n >> 16) & 255) + amt * 90));
   const g = Math.max(0, Math.min(255, ((n >> 8) & 255) + amt * 90));
@@ -231,10 +263,10 @@ export function drawInterior(ctx: CanvasRenderingContext2D, cam: Cam, v: Interio
   // Back wall first, then the two side walls. The front wall is behind the
   // camera on arrival and is only ever seen from the inside edge, so it is the
   // cheapest of the four: one dark band.
-  wall(ctx, cam, ROOM.x0, ROOM.z0, ROOM.x1, ROOM.z0, ROOM.h, def.back, v.seed + 1);
-  wall(ctx, cam, ROOM.x0, ROOM.z0, ROOM.x0, ROOM.z1, ROOM.h, shadeOf(def.wall, -0.1), v.seed + 2);
-  wall(ctx, cam, ROOM.x1, ROOM.z0, ROOM.x1, ROOM.z1, ROOM.h, shadeOf(def.wall, 0.05), v.seed + 3);
-  wall(ctx, cam, ROOM.x0, ROOM.z1, ROOM.x1, ROOM.z1, ROOM.h, shadeOf(def.wall, -0.16), v.seed + 4);
+  wall(ctx, cam, ROOM.x0, ROOM.z0, ROOM.x1, ROOM.z0, ROOM.h, def.back, 0, v.seed + 1);
+  wall(ctx, cam, ROOM.x0, ROOM.z0, ROOM.x0, ROOM.z1, ROOM.h, def.wall, -0.1, v.seed + 2);
+  wall(ctx, cam, ROOM.x1, ROOM.z0, ROOM.x1, ROOM.z1, ROOM.h, def.wall, 0.05, v.seed + 3);
+  wall(ctx, cam, ROOM.x0, ROOM.z1, ROOM.x1, ROOM.z1, ROOM.h, def.wall, -0.16, v.seed + 4);
 
   // The sign on the back wall.
   const back = projectAt(cam, 0, ROOM.z0 + 2, 150);
@@ -242,9 +274,9 @@ export function drawInterior(ctx: CanvasRenderingContext2D, cam: Cam, v: Interio
     ctx.save();
     ctx.translate(back.x, back.y);
     ctx.scale(back.s, back.s);
-    paperRect(ctx, -150, -34, 300, 68, PAL.cream, v.seed + 9, 1.1, { shadow: 0.24 });
-    paperText(ctx, def.sign, 0, -6, 22, PAL.black, { align: 'center', shadow: 0.2, stroke: null });
-    paperText(ctx, def.motto, 0, 18, 11, PAL.kraftDark, { align: 'center', shadow: 0, stroke: null });
+    paperRect(ctx, -170, -38, 340, 76, PAL.cream, v.seed + 9, 1.1, { shadow: 0.24 });
+    paperText(ctx, def.sign, 0, -8, 17, PAL.black, { align: 'center', shadow: 0.2, stroke: null });
+    paperText(ctx, def.motto, 0, 18, 10, PAL.kraftDark, { align: 'center', shadow: 0, stroke: null });
     ctx.restore();
   }
 
@@ -253,13 +285,20 @@ export function drawInterior(ctx: CanvasRenderingContext2D, cam: Cam, v: Interio
     // A locked rack: two boards, each with a row of paper rifles on it.
     for (const side of [-1, 1]) {
       stand(ctx, cam, side * 190, ROOM.z0 + 16, 1, (c) => {
-        paperRect(c, -78, -122, 156, 122, '#5c4630', v.seed + 21 + side, 1.2, { shadow: 0.24 });
-        paperRect(c, -70, -112, 140, 8, '#7d6a4d', v.seed + 23 + side, 0.6, { shadow: 0 });
+        // A pegboard: dark frame, light board, chunky paper guns, so the rack
+        // reads as a gun shop and not as two stacked crates.
+        paperRect(c, -86, -134, 172, 134, '#4a3a28', v.seed + 21 + side, 1.2, { shadow: 0.26 });
+        paperRect(c, -79, -127, 158, 126, '#ad9d80', v.seed + 22 + side, 0.9, { shadow: 0.12, edge: 1.2 });
+        paperRect(c, -79, -74, 158, 6, '#6b5a44', v.seed + 23 + side, 0.4, { shadow: 0.12 });
         for (let i = 0; i < 3; i++) {
           const x = -52 + i * 52;
-          paperRect(c, x, -84, 7, 58, '#3f3a33', v.seed + 30 + i + side, 0.4, { shadow: 0.1 });
-          paperRect(c, x - 6, -30, 19, 12, '#6b5a44', v.seed + 40 + i + side, 0.4, { shadow: 0.1 });
-          paperRect(c, x, -112, 7, 20, '#3f3a33', v.seed + 50 + i + side, 0.3, { shadow: 0 });
+          // A rifle above: barrel, receiver, stock.
+          paperRect(c, x, -122, 5, 34, '#2f2b26', v.seed + 30 + i + side, 0.3, { shadow: 0.08 });
+          paperRect(c, x - 5, -92, 17, 8, '#4a4038', v.seed + 40 + i + side, 0.3, { shadow: 0.08 });
+          paperRect(c, x - 5, -92, 7, 18, '#6b5a44', v.seed + 50 + i + side, 0.3, { shadow: 0.08 });
+          // A pistol below, on the lower peg.
+          paperRect(c, x - 2, -62, 16, 6, '#2f2b26', v.seed + 60 + i + side, 0.3, { shadow: 0.08 });
+          paperRect(c, x - 2, -62, 6, 16, '#3a352e', v.seed + 70 + i + side, 0.3, { shadow: 0.08 });
         }
       });
     }
@@ -281,23 +320,31 @@ export function drawInterior(ctx: CanvasRenderingContext2D, cam: Cam, v: Interio
       });
     }
   } else {
-    // A counter warmer on the left, a fridge of sodas on the right.
-    stand(ctx, cam, -196, ROOM.z0 + 20, 1, (c) => {
-      paperRect(c, -70, -96, 140, 96, '#b0a99a', v.seed + 81, 1.1, { shadow: 0.22 });
-      paperRect(c, -60, -78, 120, 54, '#d9d3c5', v.seed + 82, 0.8, { shadow: 0.1, edge: 1.2 });
-      for (let i = 0; i < 4; i++) {
-        paperRect(c, -50 + i * 28, -70, 20, 14, i % 2 ? PAL.mustard : PAL.orange, v.seed + 83 + i, 0.5, {
+  }
+
+  // The food counter's own kit, at the two far corners where the counter does
+  // not reach, so a nearer counter card can never paint over it.
+  if (v.shop === 'food') {
+    stand(ctx, cam, -250, ROOM.z0 + 34, 1, (c) => {
+      // A hot case of pastries, at the far end of the counter.
+      paperRect(c, -52, -102, 104, 102, '#b0a99a', v.seed + 81, 1.1, { shadow: 0.22 });
+      paperRect(c, -44, -90, 88, 60, '#f2e3b8', v.seed + 82, 0.8, { shadow: 0.1, edge: 1.2 });
+      for (let i = 0; i < 3; i++) {
+        paperRect(c, -34 + i * 27, -82, 20, 16, i % 2 ? PAL.mustard : PAL.orange, v.seed + 83 + i, 0.5, {
           shadow: 0.08,
         });
       }
+      paperRect(c, -54, -112, 108, 10, '#8a6b4a', v.seed + 87, 0.5, { shadow: 0.12, edge: 1 });
     });
-    stand(ctx, cam, 196, ROOM.z0 + 20, 1, (c) => {
-      paperRect(c, -58, -150, 116, 150, '#cfd9d0', v.seed + 91, 1.1, { shadow: 0.22 });
-      paperRect(c, -50, -142, 100, 134, '#8fb4c6', v.seed + 92, 0.9, { shadow: 0, edge: 1.2 });
+    // The fridge sits behind the clerk at the other end, so it reads as the
+    // backdrop they stand against rather than a pale slab over the counter.
+    stand(ctx, cam, 250, ROOM.z0 + 34, 1, (c) => {
+      paperRect(c, -40, -148, 80, 148, '#cfd9d0', v.seed + 91, 1.1, { shadow: 0.22 });
+      paperRect(c, -33, -140, 66, 132, '#a8c8d6', v.seed + 92, 0.9, { shadow: 0, edge: 1.2 });
       for (let r = 0; r < 3; r++) {
-        paperRect(c, -48, -130 + r * 44, 96, 4, PAL.cream, v.seed + 93 + r, 0.3, { shadow: 0 });
-        for (let i = 0; i < 4; i++) {
-          paperRect(c, -42 + i * 24, -122 + r * 44, 14, 30, i % 2 ? '#b8332c' : '#3f80b2', v.seed + 100 + r * 5 + i, 0.4, {
+        paperRect(c, -31, -126 + r * 40, 62, 4, PAL.cream, v.seed + 93 + r, 0.3, { shadow: 0 });
+        for (let i = 0; i < 3; i++) {
+          paperRect(c, -26 + i * 20, -118 + r * 40, 11, 25, i % 2 ? '#b8332c' : '#3f80b2', v.seed + 100 + r * 5 + i, 0.4, {
             shadow: 0.06,
           });
         }
@@ -305,12 +352,31 @@ export function drawInterior(ctx: CanvasRenderingContext2D, cam: Cam, v: Interio
     });
   }
 
-  // The merchant stands behind the counter, so they are laid down first and the
-  // counter is cut out over their legs.
+  // The counter itself: a paper box with a lighter top.
+  const cFront = projectAt(cam, 0, COUNTER_Z, 0);
+  if (cFront) {
+    ctx.save();
+    ctx.translate(cFront.x, cFront.y);
+    ctx.scale(cFront.s, cFront.s);
+    paperRect(ctx, -170, -COUNTER_TOP, 340, COUNTER_TOP, '#8a6b4a', v.seed + 111, 1.3, { shadow: 0.26 });
+    paperRect(ctx, -178, -COUNTER_TOP - 8, 356, 12, '#b39870', v.seed + 112, 0.9, { shadow: 0.18, edge: 1.2 });
+    for (let i = 0; i < 3; i++) {
+      paperRect(ctx, -150 + i * 110, -COUNTER_TOP + 14, 84, 34, shadeOf('#8a6b4a', -0.08), v.seed + 113 + i, 0.5, {
+        shadow: 0.1,
+        edge: 1.1,
+      });
+    }
+    ctx.restore();
+  }
+
+  // The clerk, over the counter rather than behind its flat card: a billboard
+  // can only cover what it covers, and cutting the person off at the knees read
+  // as a head on a shelf. Drawn after the counter, before the price tags.
   const look = CIV_LOOKS[v.seed % CIV_LOOKS.length];
-  const apron =
-    v.shop === 'guns' ? '#5c4630' : v.shop === 'clothes' ? '#b8332c' : '#d9d3c5';
-  stand(ctx, cam, hash(v.seed * 1.7) * 60 - 30, ROOM.z0 + 62, 1.16, (c) => {
+  const apron = v.shop === 'guns' ? '#5c4630' : v.shop === 'clothes' ? '#b8332c' : '#d9d3c5';
+  // At the end of the counter rather than behind it, so a flat counter card does
+  // not swallow their legs or their waist.
+  stand(ctx, cam, 215, ROOM.z0 + 70, 1.16, (c) => {
     drawEnemy(
       c,
       {
@@ -326,31 +392,14 @@ export function drawInterior(ctx: CanvasRenderingContext2D, cam: Cam, v: Interio
       null,
     );
   });
-  // A paper name tag, so the merchant reads as the shop rather than a bystander.
-  const tag = projectAt(cam, 0, ROOM.z0 + 62, 128);
+  // A paper name tag, just over their head.
+  const tag = projectAt(cam, 215, ROOM.z0 + 70, 146);
   if (tag) {
     ctx.save();
     ctx.translate(tag.x, tag.y);
     ctx.scale(tag.s, tag.s);
-    paperRect(ctx, -34, -128, 68, 18, PAL.cream, v.seed + 120, 0.4, { shadow: 0.12, edge: 1 });
-    paperText(ctx, 'CLERK', 0, -114, 9, PAL.ink, { align: 'center', shadow: 0, stroke: null });
-    ctx.restore();
-  }
-
-  // The counter itself: a paper box with a lighter top.
-  const cFront = projectAt(cam, 0, COUNTER_Z, 0);
-  if (cFront) {
-    ctx.save();
-    ctx.translate(cFront.x, cFront.y);
-    ctx.scale(cFront.s, cFront.s);
-    paperRect(ctx, -170, -62, 340, 62, '#8a6b4a', v.seed + 111, 1.3, { shadow: 0.26 });
-    paperRect(ctx, -178, -70, 356, 12, '#b39870', v.seed + 112, 0.9, { shadow: 0.18, edge: 1.2 });
-    for (let i = 0; i < 3; i++) {
-      paperRect(ctx, -150 + i * 110, -48, 84, 34, shadeOf('#8a6b4a', -0.08), v.seed + 113 + i, 0.5, {
-        shadow: 0.1,
-        edge: 1.1,
-      });
-    }
+    paperRect(ctx, -34, -20, 68, 18, PAL.cream, v.seed + 120, 0.4, { shadow: 0.12, edge: 1 });
+    paperText(ctx, 'CLERK', 0, -6, 9, PAL.ink, { align: 'center', shadow: 0, stroke: null });
     ctx.restore();
   }
 
@@ -369,7 +418,9 @@ export function drawInterior(ctx: CanvasRenderingContext2D, cam: Cam, v: Interio
       });
     }
     paperRect(ctx, r.x, r.y + lift, r.w, r.h, PAL.paper, v.seed + 140 + r.i, 0.9, { shadow: 0.26 });
-    const size = Math.max(7, 13 * (r.w / 92));
+    // Screen pixels, fitted to the label: a card twice as wide on screen must
+    // not carry text twice as big, and a long name must still fit its card.
+    const size = fitSize(ctx, item.label, r.w - 10, 12);
     paperText(ctx, item.label, r.x + r.w / 2, r.y + r.h * 0.42 + lift, size, PAL.black, {
       align: 'center',
       shadow: 0,
@@ -412,14 +463,81 @@ export function drawInterior(ctx: CanvasRenderingContext2D, cam: Cam, v: Interio
   }
 }
 
-/** The sign over the street door, drawn in the building's own local units. */
-export function drawShopSign(ctx: CanvasRenderingContext2D, kind: ShopKind, w: number, h: number, seed: number): void {
+/**
+ * The largest size at which `text` fits `maxW`, measured with the real font:
+ * Arial Black is much wider than a characters-times-em guess, which is how long
+ * shop names used to run off their sign boards.
+ */
+function fitSize(ctx: CanvasRenderingContext2D, text: string, maxW: number, max: number): number {
+  let size = max;
+  ctx.save();
+  ctx.font = `900 ${size}px "Arial Black", "Arial Bold", Impact, sans-serif`;
+  const m = ctx.measureText(text).width;
+  ctx.restore();
+  if (m > maxW) size = Math.max(6, (size * maxW) / m);
+  return size;
+}
+
+/**
+ * The storefront, cut onto the building's own facade in its local units: a
+ * painted base for the ground floor, glass either side of the door, the sign
+ * board over it and a striped awning edge under the sign. Drawn after the house
+ * so it covers the domestic door and windows rather than floating above the
+ * roof, where it used to be cropped by the top of the screen.
+ */
+export function drawShopFront(
+  ctx: CanvasRenderingContext2D,
+  kind: ShopKind,
+  w: number,
+  seed: number,
+  lights: number,
+): void {
   const def = SHOPS[kind];
-  const bw = Math.min(w - 22, 150);
-  paperRect(ctx, -bw / 2, -h - 74, bw, 30, PAL.cream, seed + 300, 1, { shadow: 0.26 });
-  paperText(ctx, def.sign, 0, -h - 52, 13, PAL.black, { align: 'center', shadow: 0.16, stroke: null });
-  // A little awning stripe, in the shop's own colour.
-  paperRect(ctx, -bw / 2, -h - 44, bw, 6, def.rug, seed + 301, 0.4, { shadow: 0.14, stroke: null });
+  const halfW = w / 2;
+
+  // Ground floor: its own card of paint, over the house's plaster.
+  paperRect(ctx, -halfW + 6, -126, w - 12, 126, def.base, seed + 300, 1.2, { shadow: 0.2 });
+  paperRect(ctx, -halfW + 6, -126, w - 12, 7, shadeOf(def.base, 0.18), seed + 301, 0.5, {
+    shadow: 0.1,
+    stroke: null,
+  });
+
+  // Two windows, with the door in the middle of them.
+  const gw = Math.max(24, (w - 24 - 96) / 2);
+  shopGlass(ctx, -halfW + 14, -110, gw, 82, seed + 302, lights);
+  shopGlass(ctx, halfW - 14 - gw, -110, gw, 82, seed + 304, lights);
+
+  // Door: a dark panel with a glazed upper half and a step.
+  paperRect(ctx, -29, -118, 58, 118, shadeOf(def.base, -0.26), seed + 306, 1, {
+    shadow: 0.2,
+    edge: 1.2,
+  });
+  paperRect(ctx, -22, -108, 44, 60, mixHex('#cfe3ea', '#ffd68c', lights), seed + 307, 0.6, {
+    shadow: 0,
+    edge: 1.1,
+  });
+  paperRect(ctx, 20, -60, 5, 10, PAL.mustard, seed + 308, 0.3, { shadow: 0, edge: 1 });
+  paperRect(ctx, -38, -7, 76, 7, '#b8ae99', seed + 309, 0.4, { shadow: 0.14, edge: 1 });
+
+  // The sign board, on the wall between the shopfront and the roof.
+  paperRect(ctx, -halfW + 10, -162, w - 20, 36, PAL.cream, seed + 310, 1.1, { shadow: 0.28 });
+  const size = fitSize(ctx, def.sign, w - 46, 14);
+  paperText(ctx, def.sign, 0, -138, size, PAL.black, {
+    align: 'center',
+    shadow: 0.16,
+    stroke: null,
+  });
+
+  // A striped awning edge under the sign, so the front reads as a shop at a
+  // glance down the street.
+  const aw = w - 18;
+  paperRect(ctx, -aw / 2, -128, aw, 12, def.rug, seed + 311, 0.6, { shadow: 0.18, edge: 1.2 });
+  for (let i = 0; i < 7; i += 2) {
+    paperRect(ctx, -aw / 2 + 6 + i * (aw - 12) / 7, -128, (aw - 12) / 7, 12, PAL.cream, seed + 312 + i, 0.4, {
+      shadow: 0,
+      stroke: null,
+    });
+  }
 }
 
 /** Where the door on a building's facade is, in world units. */

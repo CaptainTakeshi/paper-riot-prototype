@@ -1540,7 +1540,7 @@ function windows(
 }
 
 /** A pane of shop glass, person-high, with a sill and a bit of reflection. */
-function shopGlass(
+export function shopGlass(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,

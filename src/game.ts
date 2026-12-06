@@ -104,7 +104,7 @@ import {
   WALK,
   doorOf,
   drawInterior,
-  drawShopSign,
+  drawShopFront,
   pickCard,
 } from './interiors';
 import { CAREER, recordGun, recordRun, recordWave, saveCareer } from './progress';
@@ -4281,9 +4281,9 @@ export class Game {
         c.scale(p.s * flip, p.s);
         if (b.tall) drawBuilding(c, b.seed, b.w, b.h, b.color, side, sky.lights);
         else drawHouse(c, b.seed, b.w, b.h, b.color, side, sky.lights);
-        // A shop wears its sign over the door, so the street tells you which
-        // storefront is worth walking up to.
-        if (b.shop) drawShopSign(c, b.shop, b.w, b.h, b.seed);
+        // A shop cuts its own front onto the ground floor, sign and all, so the
+        // street tells you which building is worth walking up to.
+        if (b.shop) drawShopFront(c, b.shop, b.w, b.seed, sky.lights);
         c.restore();
       });
     }
