@@ -908,6 +908,16 @@ export class Game {
     return { x: (d.x0 + d.x1) / 2, z: (d.z0 + d.z1) / 2 };
   }
 
+  /**
+   * The hardware the law carries at a given pressure. Cops in the open air run
+   * off the wanted level; wave cops off how deep into the run you are. Either
+   * way the drop reads the same field, so what they shoot you with is what they
+   * leave on the paper.
+   */
+  private copGun(tier: number): string {
+    return tier >= 4 ? 'rifle' : tier >= 2 ? 'double' : 'revolver';
+  }
+
   spawnCop(): void {
     let x = this.cam.x;
     let z = this.cam.z;
@@ -922,7 +932,7 @@ export class Game {
     const cop = makeEnemy('cop', x, z);
     // The hardware climbs with the heat, and the drop follows the same ladder, so
     // what you take off a cop is what he was shooting at you with.
-    cop.gun = this.heat >= 4 ? 'rifle' : this.heat >= 2 ? 'double' : 'revolver';
+    cop.gun = this.copGun(this.heat);
     this.enemies.push(cop);
   }
 
@@ -983,14 +993,19 @@ export class Game {
         x = this.cam.x + Math.cos(a + k * 0.9) * r;
         z = this.cam.z + Math.sin(a + k * 0.9) * r;
       }
+      // From the third wave the law turns up in the ring, and the gun in its
+      // hands is the gun it drops: hardware climbs every couple of waves.
       const kind =
-        this.wave >= 4 && i % 4 === 3
-          ? 'bruiser'
-          : this.wave >= 2 && i % 2 === 1
-            ? 'runner'
-            : 'walker';
+        this.wave >= 3 && i % 4 === 1
+          ? 'cop'
+          : this.wave >= 4 && i % 4 === 3
+            ? 'bruiser'
+            : this.wave >= 2 && i % 2 === 1
+              ? 'runner'
+              : 'walker';
       const e = makeEnemy(kind, x, z);
       e.speed *= 1 + 0.05 * (this.wave - 1);
+      if (kind === 'cop') e.gun = this.copGun(this.wave <= 4 ? 1 : this.wave <= 6 ? 2 : 4);
       this.enemies.push(e);
     }
     this.bannerT = 1.8;
@@ -2652,6 +2667,13 @@ export class Game {
   private copShoot(e: Enemy): void {
     const gun = e.gun ?? 'revolver';
     const rifle = gun === 'rifle';
+    // A wall between the two of you takes the shot: no round, no noise, and back
+    // to closing the gap instead of standing in the open aiming at bricks.
+    if (!this.clearShot(e.x, e.z, this.cam.x, this.cam.z)) {
+      e.state = 'chase';
+      e.timer = 0;
+      return;
+    }
     const dx = this.cam.x - e.x;
     const dz = this.cam.z - e.z;
     const dist = Math.hypot(dx, dz) || 1;
@@ -2693,6 +2715,28 @@ export class Game {
       this.damage((rifle ? 16 : gun === 'double' ? 21 : 13) * (1 - 0.35 * this.crouch));
     }
     if (this.puffs.length > 180) this.puffs.splice(0, this.puffs.length - 180);
+  }
+
+  /** True when no building stands between two points on the street. */
+  private clearShot(ox: number, oz: number, px: number, pz: number): boolean {
+    const dx = px - ox;
+    const dz = pz - oz;
+    const len = Math.hypot(dx, dz);
+    if (len < 1) return true;
+    const nx = dx / len;
+    const nz = dz / len;
+    for (const b of this.buildings) {
+      // A building is a circle in plan, the same one the rounds and the camera
+      // already meet, so the sight line cuts it exactly where the wall is.
+      const r = b.w * 0.36;
+      const cx = b.x - ox;
+      const cz = b.z - oz;
+      const along = cx * nx + cz * nz;
+      if (along <= 0 || along >= len) continue;
+      const perp2 = cx * cx + cz * cz - along * along;
+      if (perp2 < r * r) return false;
+    }
+    return true;
   }
 
   private damage(amount: number): void {
@@ -2923,6 +2967,9 @@ export class Game {
     }
 
     for (const e of this.enemies) {
+      // Armed cops only fire on what they can see; the rest is for the AI to
+      // work out, which is why the flag rides on the enemy.
+      if (e.gun) e.los = this.clearShot(e.x, e.z, this.cam.x, this.cam.z);
       if (!updateEnemy(e, this.cam.x, this.cam.z, dt, this.tick)) continue;
       // A cop with a gun is shooting, not swinging: the range, a hop and a
       // crouch all change whether the round lands.

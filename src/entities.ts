@@ -57,6 +57,8 @@ export interface Enemy {
   face: number;
   /** What the cop is carrying. Armed cops hold a firing line instead of rushing. */
   gun: string | null;
+  /** Set by the game each frame: is there a clear run to the player? */
+  los: boolean;
 }
 
 const STATS: Record<EnemyKind, { hp: number; speed: number; radius: number; size: number; dmg: number }> = {
@@ -93,6 +95,7 @@ export function makeEnemy(kind: EnemyKind, x: number, z: number): Enemy {
     tz: z,
     face: 0,
     gun: null,
+    los: true,
   };
 }
 
@@ -164,7 +167,8 @@ export function updateEnemy(e: Enemy, px: number, pz: number, dt: number, tick: 
   const hold = gun === 'rifle' ? 560 : gun === 'double' ? 330 : 410;
 
   if (e.state === 'chase') {
-    if (gun && dist > 110) {
+    // No clear shot means no firing line: they come around to find one.
+    if (gun && e.los && dist > 110) {
       if (dist > hold + 80) {
         e.x += (dx / dist) * e.speed * dt;
         e.z += (dz / dist) * e.speed * dt;
