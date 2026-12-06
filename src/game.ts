@@ -100,6 +100,7 @@ import { drawFlareOverlay, drawPaperTexture, sunAngle, sunRidge } from './render
 import { drawDeath } from './death';
 import {
   ENTRY,
+  GARAGE_SPOT,
   SHOPS,
   ShopKind,
   WALK,
@@ -138,7 +139,17 @@ import { ITEMS, Loadout } from './inventory';
 import { WATERS, coastSpans, waterAt } from './geo';
 import { RtBox, sunVisible } from './raytrace';
 import { NPC_SPOTS, NPCS, Npc } from './npcs';
-import { Vehicle, makeBoat, makeCar, makeTraffic } from './vehicles';
+import {
+  GARAGE_MODELS,
+  GarageModel,
+  HANDLING,
+  Vehicle,
+  garageModelFor,
+  makeBoat,
+  makeCar,
+  makeGarageCar,
+  makeTraffic,
+} from './vehicles';
 
 type PropKind = 'tree' | 'palm' | 'crate' | 'rock' | 'bush' | 'sign' | 'lamp' | 'signal';
 
@@ -541,6 +552,9 @@ export class Game {
   interior: { kind: ShopKind; seed: number; fade: number; hot: number } | null = null;
   /** Where the street door put you, so leaving puts you back on the sidewalk. */
   private shopReturn = { x: 0, z: 0, yaw: 0 };
+  /** The garage you walked into, and the car it keeps, while you are inside it. */
+  private garageBuilding: Building | null = null;
+  private garageModel: GarageModel | null = null;
 
   swayX = 0;
   swayY = 0;
@@ -870,21 +884,27 @@ export class Game {
   }
 
   /**
-   * The three storefronts, put where you will trip over them: on the paper
-   * street just up from the spawn, facing the road. Each is an ordinary
-   * building with a shop on it, so the walls, the shade and the collision are
-   * the ones every other block already uses.
+   * The storefronts and the two garages, put where you will trip over them: on
+   * the paper street just up from the spawn, facing the road. Each is an
+   * ordinary building with a shop on it, so the walls, the shade and the
+   * collision are the ones every other block already uses.
    */
   private placeShops(): void {
     const plan: { kind: ShopKind; x: number; z: number }[] = [
       { kind: 'guns', x: -280, z: 700 },
       { kind: 'clothes', x: 260, z: 760 },
       { kind: 'food', x: -10, z: 960 },
+      // Two garages, one off each end of the block: the seed decides which of
+      // the two cars each one keeps, and they are seeded an odd and an even
+      // apart so a walk up the street has both in it.
+      { kind: 'garage', x: 620, z: 940 },
+      { kind: 'garage', x: -640, z: 820 },
     ];
     const colors: Record<ShopKind, string> = {
       guns: '#c4b49a',
       clothes: '#d3bfae',
       food: '#c9c3a6',
+      garage: '#a8a49a',
     };
     plan.forEach((p, i) => {
       // Nudge off whatever the generator already put on that lot.
@@ -1658,13 +1678,16 @@ export class Game {
     let along = v.vx * fx + v.vz * fz;
     let sideways = v.vx * rx + v.vz * rz;
 
-    if (fwd) along += 680 * dt;
-    if (back) along -= (along > 10 ? 1000 : 520) * dt;
+    // Every kind brings its own bench numbers: the garage cars pull harder,
+    // corner harder and stop shorter than anything the street sells.
+    const h = HANDLING[v.kind];
+    if (fwd) along += h.accel * dt;
+    if (back) along -= (along > 10 ? h.brake : h.reverse) * dt;
     if (!fwd && !back) along *= Math.max(0, 1 - 1.4 * dt);
     if (hand) along *= Math.max(0, 1 - 1.3 * dt);
-    along = Math.max(-290, Math.min(860, along));
+    along = Math.max(-h.reverse * 0.56, Math.min(h.top, along));
 
-    sideways *= Math.max(0, 1 - (hand ? 1.9 : 7.6) * dt);
+    sideways *= Math.max(0, 1 - (hand ? h.gripHand : h.grip) * dt);
 
     v.vx = fx * along + rx * sideways;
     v.vz = fz * along + rz * sideways;
@@ -1675,7 +1698,7 @@ export class Game {
     this.wheelAngle += (steer * 0.85 - this.wheelAngle) * Math.min(1, dt * 8);
     if (steer !== 0 && Math.abs(along) > 20) {
       const bite = Math.min(1, Math.abs(along) / 200);
-      v.yaw += steer * 1.95 * dt * Math.sign(along) * bite * (hand ? 1.15 : 1);
+      v.yaw += steer * h.turn * dt * Math.sign(along) * bite * (hand ? 1.15 : 1);
     }
 
     v.x += v.vx * dt;
@@ -3985,6 +4008,8 @@ export class Game {
   enterShop(b: Building): void {
     if (!b.shop || this.interior) return;
     this.shopReturn = { x: this.cam.x, z: this.cam.z, yaw: this.cam.yaw };
+    this.garageBuilding = b.shop === 'garage' ? b : null;
+    this.garageModel = b.shop === 'garage' ? garageModelFor(b.seed) : null;
     this.interior = { kind: b.shop, seed: b.seed, fade: 0, hot: -1 };
     this.cam.x = ENTRY.x;
     this.cam.z = ENTRY.z;
@@ -4002,6 +4027,8 @@ export class Game {
   leaveInterior(): void {
     if (!this.interior) return;
     this.interior = null;
+    this.garageBuilding = null;
+    this.garageModel = null;
     this.cam.x = this.shopReturn.x;
     this.cam.z = this.shopReturn.z;
     this.cam.yaw = this.shopReturn.yaw;
@@ -4030,6 +4057,15 @@ export class Game {
     this.cam.z += (cs * fwd + sn * strafe) * step;
     this.cam.x = Math.max(WALK.x0, Math.min(WALK.x1, this.cam.x));
     this.cam.z = Math.max(WALK.z0, Math.min(WALK.z1, this.cam.z));
+    // The car on the slab is solid: walk round it, not through it.
+    if (this.interior?.kind === 'garage') {
+      const dx = this.cam.x - GARAGE_SPOT.x;
+      const dz = this.cam.z - GARAGE_SPOT.z;
+      if (Math.abs(dx) < 86 && Math.abs(dz) < 46) {
+        if (Math.abs(dx) / 86 > Math.abs(dz) / 46) this.cam.x = GARAGE_SPOT.x + Math.sign(dx || 1) * 86;
+        else this.cam.z = GARAGE_SPOT.z + Math.sign(dz || 1) * 46;
+      }
+    }
 
     const iv = this.interior;
     if (iv) {
@@ -4040,10 +4076,41 @@ export class Game {
     }
   }
 
+  /**
+   * The car behind the shutter. The room closes and the car is already on the
+   * pavement outside the door with you in it — same frame, same street, nothing
+   * loaded in between. It comes out nose-first because that is the way the door
+   * faces; the handbrake and the gears are yours from there.
+   */
+  takeGarageCar(): void {
+    const b = this.garageBuilding;
+    const model = this.garageModel;
+    if (!b || !model) return;
+    const door = doorOf(b);
+    const v = makeGarageCar(
+      model,
+      door.x + Math.sin(b.face) * 46,
+      door.z + Math.cos(b.face) * 46,
+      b.face,
+      b.seed + this.tick,
+    );
+    this.vehicles.push(v);
+    this.leaveInterior();
+    this.enterVehicle(v);
+    this.bannerT = 2.4;
+    this.bannerText = `${GARAGE_MODELS[model].name}  ·  BACKED OUT`;
+    this.persistRun();
+  }
+
   /** E or a click at the counter: buy whatever the crosshair is resting on. */
   interiorBuy(): void {
     const iv = this.interior;
     if (!iv) return;
+    // A garage has no till: the only thing on the floor is the car.
+    if (iv.kind === 'garage') {
+      this.takeGarageCar();
+      return;
+    }
     const def = SHOPS[iv.kind];
     const item = iv.hot >= 0 ? def.items[iv.hot] : null;
     if (!item) return this.refuse('LOOK AT WHAT YOU WANT FIRST', 1.5);
@@ -4119,6 +4186,7 @@ export class Game {
       hot: iv.hot,
       tick: this.clock,
       fade: iv.fade,
+      car: this.garageModel ?? undefined,
     });
     ctx.restore();
 
@@ -4142,7 +4210,12 @@ export class Game {
 
     // The bottom strip: what the keys do, and what is under the aim.
     const item = iv.hot >= 0 ? def.items[iv.hot] : null;
-    const hint = item ? `BUY  ${item.label}   $${item.price}` : 'WALK UP TO THE COUNTER';
+    const hint =
+      iv.kind === 'garage'
+        ? `TAKE THE  ${GARAGE_MODELS[this.garageModel ?? 'hotrod'].name}`
+        : item
+          ? `BUY  ${item.label}   $${item.price}`
+          : 'WALK UP TO THE COUNTER';
     ctx.save();
     ctx.font = '900 13px "Arial Black", "Arial Bold", Impact, sans-serif';
     const tw = ctx.measureText(hint).width;

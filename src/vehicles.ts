@@ -1,7 +1,49 @@
 import { LANE, ROADS, ROAD_SPAN } from './config';
 import { waterAt } from './geo';
 
-export type VehicleKind = 'sedan' | 'pickup' | 'van' | 'boat';
+export type VehicleKind = 'sedan' | 'pickup' | 'van' | 'boat' | 'hotrod' | 'racer';
+
+/**
+ * How a car drives. The street cars all share one set of numbers; the two the
+ * garages keep are cut from a different bench — the engine comes up quicker,
+ * the tyre bites harder into a corner and the brakes actually stop it.
+ */
+export interface Handling {
+  /** Forward push, per second. */
+  accel: number;
+  /** Pedal pressed while already rolling forward, and the push in reverse. */
+  brake: number;
+  reverse: number;
+  /** How hard the tyres scrub off sideways slide: gripping, and on the handbrake. */
+  grip: number;
+  gripHand: number;
+  /** Radians a second of steering at full bite. */
+  turn: number;
+  /** The fastest the engine will push it. */
+  top: number;
+}
+
+export const HANDLING: Record<VehicleKind, Handling> = {
+  sedan: { accel: 680, brake: 1000, reverse: 520, grip: 7.6, gripHand: 1.9, turn: 1.95, top: 860 },
+  pickup: { accel: 700, brake: 1020, reverse: 520, grip: 7.4, gripHand: 1.9, turn: 1.9, top: 860 },
+  van: { accel: 640, brake: 960, reverse: 500, grip: 7.2, gripHand: 1.8, turn: 1.8, top: 820 },
+  // Not driven as a car, but every kind needs a row.
+  boat: { accel: 0, brake: 0, reverse: 0, grip: 0, gripHand: 0, turn: 0, top: 0 },
+  hotrod: { accel: 940, brake: 1520, reverse: 620, grip: 9.6, gripHand: 2.4, turn: 2.45, top: 1090 },
+  racer: { accel: 1060, brake: 1780, reverse: 700, grip: 10.6, gripHand: 2.7, turn: 2.8, top: 1220 },
+};
+
+/** The two cars a garage keeps, and what the place calls them. */
+export type GarageModel = 'hotrod' | 'racer';
+export const GARAGE_MODELS: Record<GarageModel, { name: string; color: string; trim: string }> = {
+  hotrod: { name: 'GATOR ROADSTER', color: '#b8332c', trim: '#e0ad3c' },
+  racer: { name: 'SHEET METAL NINE', color: '#2f4f6b', trim: '#f2e3b8' },
+};
+
+/** Which of the two a garage with this seed keeps behind its shutter. */
+export function garageModelFor(seed: number): GarageModel {
+  return seed % 2 === 0 ? 'racer' : 'hotrod';
+}
 
 export interface Vehicle {
   x: number;
@@ -61,6 +103,34 @@ export function makeCar(
     kind: KINDS[seed % KINDS.length],
     driver,
     parked,
+    hp: 100,
+    wrecked: false,
+    explodeT: 0,
+    burnT: 0,
+    seed,
+  };
+}
+
+/**
+ * Out of the garage: a rare car, key in the door, waiting to be backed onto the
+ * street. Built from the same pieces as a street car so the drive loop, the art
+ * sorter and the collision all treat it the same way.
+ */
+export function makeGarageCar(kind: GarageModel, x: number, z: number, yaw: number, seed: number): Vehicle {
+  return {
+    x,
+    z,
+    yaw,
+    speed: 0,
+    vx: 0,
+    vz: 0,
+    knock: 0,
+    slip: 0,
+    cruise: 0,
+    color: GARAGE_MODELS[kind].color,
+    kind,
+    driver: false,
+    parked: true,
     hp: 100,
     wrecked: false,
     explodeT: 0,

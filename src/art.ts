@@ -2167,6 +2167,12 @@ export function drawVehicle(
     return;
   }
 
+  if (kind === 'hotrod' || kind === 'racer') {
+    drawGarageCar(ctx, color, kind, seed, view, damage, t);
+    ctx.restore();
+    return;
+  }
+
   if (view === 'side') {
     const len = kind === 'van' ? 112 : kind === 'pickup' ? 104 : 92;
     const bodyH = kind === 'van' ? 44 : 34;
@@ -2238,6 +2244,170 @@ export function drawVehicle(
 }
 
 /** A street lamp, for the sidewalks. */
+/**
+ * The cars the garages keep: lower, longer and rarer than anything parked on the
+ * street. The roadster is a big-tyre hot rod with a stripe; the racer is a wedge
+ * with a wing. Both sit on the same floor line as every other car — wheels at
+ * y = -8 — so they park on the road the same way.
+ */
+function drawGarageCar(
+  ctx: CanvasRenderingContext2D,
+  color: string,
+  kind: 'hotrod' | 'racer',
+  seed: number,
+  view: 'side' | 'front' | 'rear',
+  damage: number,
+  t: number,
+): void {
+  const DARK = '#2b2724';
+  const rod = kind === 'hotrod';
+  const trim = rod ? '#e0ad3c' : PAL.cream;
+  const glass = '#cfe3ea';
+
+  /** Blackened paper where the paint has been hit. */
+  const scuffs = (w: number, h: number) => {
+    const n = Math.ceil(damage * 3.4);
+    for (let i = 0; i < n; i++) {
+      const px = -w / 2 + 8 + hash(seed + i * 13.7) * (w - 16);
+      const py = -10 - hash(seed + i * 27.3) * h;
+      paperEllipse(ctx, px, py, 7 + hash(seed + i * 3.1) * 9, 5 + hash(seed + i * 5.9) * 6, 'rgba(46,39,32,0.6)', seed + i, 1.3, 9, {
+        shadow: 0,
+        stroke: null,
+      });
+    }
+  };
+
+  if (view === 'side') {
+    const len = rod ? 132 : 142;
+    // Contact shadow, then the big rear tyre and the small front one.
+    paperEllipse(ctx, 0, -1, len * 0.54, 6, 'rgba(45,38,30,0.26)', 1, 0.6, 12, { shadow: 0, stroke: null });
+    paperEllipse(ctx, -len * 0.3, -10, rod ? 16 : 13, rod ? 16 : 13, DARK, seed + 1, 0.7, 12, { shadow: 0.14 });
+    paperEllipse(ctx, len * 0.32, -9, 11, 11, DARK, seed + 2, 0.7, 12, { shadow: 0.12 });
+    paperEllipse(ctx, -len * 0.3, -10, rod ? 7 : 5, rod ? 7 : 5, '#8d8677', seed + 3, 0.4, 12, { shadow: 0 });
+    paperEllipse(ctx, len * 0.32, -9, 4, 4, '#8d8677', seed + 4, 0.4, 12, { shadow: 0 });
+
+    // The body: long nose on the right, chopped cab over the back axle and a
+    // kicked-up tail, wound clockwise from the front bumper.
+    paper(
+      ctx,
+      [
+        [len / 2, -10],
+        [len / 2, rod ? -34 : -26],
+        [len * 0.1, rod ? -38 : -32],
+        [-len * 0.08, rod ? -64 : -56],
+        [-len * 0.34, rod ? -62 : -54],
+        [-len / 2, rod ? -40 : -30],
+        [-len / 2, -10],
+      ],
+      color,
+      { shadow: 0.3 },
+    );
+    // The greenhouse: a raked screen and a short roof, filled with glass.
+    paper(
+      ctx,
+      rod
+        ? [
+            [len * 0.1, -38],
+            [len * 0.02, -56],
+            [-len * 0.26, -56],
+            [-len * 0.32, -40],
+          ]
+        : [
+            [len * 0.08, -32],
+            [-len * 0.02, -56],
+            [-len * 0.3, -54],
+            [-len * 0.34, -32],
+          ],
+      glass,
+      { shadow: 0.1 },
+    );
+    // A racing stripe down the flank and the trim along the sill.
+    paperRect(ctx, -len * 0.44, rod ? -28 : -22, len * 0.86, 5, trim, seed + 5, 0.3, { shadow: 0, stroke: null });
+    paperRect(ctx, -len * 0.46, -13, len * 0.92, 4, shadeOfHex(color, -0.3), seed + 6, 0.3, {
+      shadow: 0,
+      stroke: null,
+    });
+    // Wheel arches, cut from the body colour, so the tyres sit in the paint.
+    paperEllipse(ctx, -len * 0.3, -12, rod ? 20 : 16, rod ? 20 : 16, color, seed + 7, 0.6, 12, { shadow: 0.1 });
+    paperEllipse(ctx, -len * 0.3, -10, rod ? 16 : 13, rod ? 16 : 13, DARK, seed + 8, 0.5, 12, { shadow: 0 });
+    paperEllipse(ctx, len * 0.32, -10, 14, 14, color, seed + 9, 0.5, 12, { shadow: 0.08 });
+    paperEllipse(ctx, len * 0.32, -9, 11, 11, DARK, seed + 10, 0.5, 12, { shadow: 0 });
+    // Headlight and tail light.
+    paperRect(ctx, len / 2 - 10, rod ? -30 : -24, 8, 7, '#f2e3b8', seed + 11, 0.3, { shadow: 0, edge: 1 });
+    paperRect(ctx, -len / 2 + 2, rod ? -36 : -28, 6, 8, '#b8332c', seed + 12, 0.3, { shadow: 0, edge: 1 });
+    // The wing, on the racer only: two posts and a blade.
+    if (!rod) {
+      paperRect(ctx, -len * 0.44, -52, 5, 18, DARK, seed + 13, 0.3, { shadow: 0.08 });
+      paperRect(ctx, -len / 2 - 2, -58, 34, 7, DARK, seed + 14, 0.4, { shadow: 0.14 });
+    }
+    // Twin pipes under the tail.
+    paperRect(ctx, -len / 2 - 6, -20, 12, 5, '#8d8677', seed + 15, 0.3, { shadow: 0, edge: 1 });
+    paperRect(ctx, -len / 2 - 6, -28, 12, 5, '#8d8677', seed + 16, 0.3, { shadow: 0, edge: 1 });
+
+    if (damage > 0.12) scuffs(len, rod ? 54 : 46);
+    if (damage > 0.3) {
+      ctx.strokeStyle = 'rgba(248,244,230,0.9)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(len * 0.04, -54);
+      ctx.lineTo(len * 0.08, -48);
+      ctx.lineTo(len * 0.02, -42);
+      ctx.stroke();
+    }
+    if (damage >= 1) {
+      paperRect(ctx, -len / 2, -66, len, 56, 'rgba(38,32,26,0.5)', seed + 20, 1.4, { shadow: 0, stroke: null });
+      // Smoke out of a dead engine.
+      for (let i = 0; i < 4; i++) {
+        const ph = (t * 0.55 + i / 4) % 1;
+        paperEllipse(
+          ctx,
+          Math.sin((t + i * 2) * 1.6) * 6,
+          -74 - ph * 30,
+          7 + ph * 10,
+          6 + ph * 9,
+          `rgba(54,47,40,${0.58 * (1 - ph)})`,
+          seed + i * 7,
+          1.5,
+          9,
+          { shadow: 0, stroke: null },
+        );
+      }
+    }
+    return;
+  }
+
+  // Front and rear: wide, low, on fat tyres, with the wing over it.
+  const w = rod ? 74 : 82;
+  const h = rod ? 34 : 28;
+  paperEllipse(ctx, 0, -1, w * 0.66, 6, 'rgba(45,38,30,0.26)', 1, 0.6, 12, { shadow: 0, stroke: null });
+  paperEllipse(ctx, -w * 0.44, -9, 12, 12, DARK, seed + 1, 0.6, 12, { shadow: 0.12 });
+  paperEllipse(ctx, w * 0.44, -9, 12, 12, DARK, seed + 2, 0.6, 12, { shadow: 0.12 });
+  paperRect(ctx, -w / 2, -h - 12, w, h, color, seed + 3, 1.4, { shadow: 0.28 });
+  paperRect(ctx, -w / 2 + 9, -h - 30, w - 18, 18, color, seed + 4, 1, { shadow: 0.16 });
+  paperRect(ctx, -w / 2 + 13, -h - 26, w - 26, 12, glass, seed + 5, 0.4, { shadow: 0, edge: 1.1 });
+  // The stripe, up the nose.
+  paperRect(ctx, -6, -h - 12, 12, h, trim, seed + 6, 0.3, { shadow: 0, stroke: null });
+  const lamp = view === 'front' ? '#f2e3b8' : '#b8332c';
+  paperRect(ctx, -w / 2 + 6, -h + 4, 15, 8, lamp, seed + 7, 0.3, { shadow: 0, edge: 1 });
+  paperRect(ctx, w / 2 - 21, -h + 4, 15, 8, lamp, seed + 8, 0.3, { shadow: 0, edge: 1 });
+  paperRect(ctx, -w / 2 + 3, -9, w - 6, 7, '#5a564d', seed + 9, 0.4, { shadow: 0, edge: 1 });
+  if (!rod) {
+    paperRect(ctx, -w / 2 - 3, -h - 44, w + 6, 8, DARK, seed + 10, 0.5, { shadow: 0.18 });
+    paperRect(ctx, -w / 2 + 8, -h - 38, 5, 10, DARK, seed + 11, 0.3, { shadow: 0.08 });
+    paperRect(ctx, w / 2 - 13, -h - 38, 5, 10, DARK, seed + 12, 0.3, { shadow: 0.08 });
+  }
+  if (damage > 0.12) scuffs(w, h + 20);
+  if (damage >= 1) paperRect(ctx, -w / 2, -h - 12, w, h, 'rgba(38,32,26,0.5)', seed + 13, 1.4, { shadow: 0, stroke: null });
+}
+
+/** Darken or lighten a hex without touching anything else. */
+function shadeOfHex(hex: string, amt: number): string {
+  if (!hex.startsWith('#')) return hex;
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (v: number) => Math.max(0, Math.min(255, Math.round(v + amt * 90)));
+  return `rgb(${ch((n >> 16) & 255)},${ch((n >> 8) & 255)},${ch(n & 255)})`;
+}
+
 export function drawLamp(ctx: CanvasRenderingContext2D, seed: number, lights = 0): void {
   paperEllipse(ctx, 0, -1, 9, 3, 'rgba(45,38,30,0.18)', 1, 0.4, 8, { shadow: 0, stroke: null });
   paperRect(ctx, -3.5, -148, 7, 148, '#6a655b', seed, 0.7, { shadow: 0.18 });

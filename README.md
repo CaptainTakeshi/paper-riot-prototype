@@ -100,8 +100,17 @@ ways to hold it.
   card on the counter and `E` (or click) to buy, `ESC` to leave. The insides are
   real rooms on the paper floor: walls, a counter, a clerk and a price card per
   item — and the street freezes while you are in one.
+- **Garages** — *Sweatport Motor Co.* keeps two, one off each end of the strip,
+  and each has a car behind its shutter that nothing on the street can match.
+  Walk in through the door, walk up to the car, `E`: the room closes and you are
+  already sitting in it on the pavement outside — same frame, same street, no
+  loading in between. Inside is the same kind of set as the shops: oil on the
+  concrete, tyres up the wall, a bench, a mechanic, hazard paint, and the car up
+  on the slab. The *Gator Roadster* and the *Sheet Metal Nine* pull harder, turn
+  tighter and stop shorter than a street sedan — they are for leaving traffic
+  behind, not for fitting into it.
 - **Getting around** — walk, sprint, crouch, swim, drive sedans/pickups/vans,
-  take a boat out.
+  back the roadster or the racer out of a garage, take a boat out.
 - **A phone** (`P`) — apps, jobs, a map, bail bonds when the cops get interested.
 - **A map** (`M`) — drag to pan, wheel to zoom, drag a route.
 - **Weather and light** — squalls roll in off the water, lightning, sun showers,
@@ -120,7 +129,7 @@ ways to hold it.
 | mouse | look (drag if pointer lock is refused) |
 | left click | fire — hold to keep firing |
 | `R` | reload |
-| `E` | talk / get in / enter a shop / buy / get out |
+| `E` | talk / get in / enter a shop / buy / take the car out of a garage / get out |
 | `TAB` | weapon wheel (hold) |
 | `V` | first / third person |
 | `P` | phone |

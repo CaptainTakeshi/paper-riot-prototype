@@ -5,11 +5,12 @@
 import { PAL, VIEW_H, VIEW_W } from './config';
 import { Cam, fillGroundQuad, projectAt } from './renderer';
 import { hash, paperEllipse, paperRect, paperText } from './paper';
-import { drawEnemy, shopGlass } from './art';
+import { drawEnemy, drawVehicle, shopGlass } from './art';
 import { CIV_LOOKS } from './entities';
 import { mixHex } from './daylight';
+import { GARAGE_MODELS, GarageModel } from './vehicles';
 
-export type ShopKind = 'guns' | 'clothes' | 'food';
+export type ShopKind = 'guns' | 'clothes' | 'food' | 'garage';
 
 export interface ShopItem {
   /** An ITEMS id for a gun or an outfit; a counter-only id for food. */
@@ -74,6 +75,19 @@ export const SHOPS: Record<ShopKind, ShopDef> = {
       { def: 'camo', label: 'SWAMP CAMO', price: 180 },
     ],
   },
+  // A garage is not a counter: it trades in one car and keeps it behind a
+  // shutter, so its shelf is empty and the room does the talking.
+  garage: {
+    kind: 'garage',
+    sign: 'SWEATPORT MOTOR CO.',
+    motto: 'NO CREDIT. NO MERCY.',
+    wall: '#8b8d86',
+    back: '#787a74',
+    base: '#4a4d4a',
+    floor: '#94918a',
+    rug: '#6f6d67',
+    items: [],
+  },
   food: {
     kind: 'food',
     sign: "EL PAPI'S CUBAN",
@@ -97,6 +111,8 @@ export const ROOM = { x0: -300, x1: 300, z0: -340, z1: 240, h: 200 };
 export const WALK = { x0: -200, x1: 200, z0: -140, z1: 196 };
 /** Where you arrive, looking at the counter (yaw 0 faces +z). */
 export const ENTRY = { x: 0, z: 150, yaw: Math.PI };
+/** Where the garage parks the car it is selling, in the middle of the floor. */
+export const GARAGE_SPOT = { x: 10, z: -30 };
 /**
  * The cards stand on the counter at this height and depth. The height is set so
  * that a level look puts the middle of the screen on a card: a card is 32 tall
@@ -241,6 +257,8 @@ export interface InteriorView {
   tick: number;
   /** 0..1, eased in on the first frames inside. */
   fade: number;
+  /** Which car this garage keeps, if it is a garage. */
+  car?: GarageModel;
 }
 
 /**
@@ -352,9 +370,15 @@ export function drawInterior(ctx: CanvasRenderingContext2D, cam: Cam, v: Interio
     });
   }
 
+  // A garage has no counter, no cards and no clerk behind one: it has a shutter,
+  // a bench, a wall of tyres and the car it is selling on the slab.
+  if (v.shop === 'garage') {
+    drawGarage(ctx, cam, v, def.sign);
+  }
+
   // The counter itself: a paper box with a lighter top.
   const cFront = projectAt(cam, 0, COUNTER_Z, 0);
-  if (cFront) {
+  if (cFront && v.shop !== 'garage') {
     ctx.save();
     ctx.translate(cFront.x, cFront.y);
     ctx.scale(cFront.s, cFront.s);
@@ -373,7 +397,14 @@ export function drawInterior(ctx: CanvasRenderingContext2D, cam: Cam, v: Interio
   // covers what it covers, so behind the counter's flat card they were cut off
   // at the waist and read as a head on a shelf.
   const look = CIV_LOOKS[v.seed % CIV_LOOKS.length];
-  const apron = v.shop === 'guns' ? '#5c4630' : v.shop === 'clothes' ? '#b8332c' : '#d9d3c5';
+  const apron =
+    v.shop === 'guns'
+      ? '#5c4630'
+      : v.shop === 'clothes'
+        ? '#b8332c'
+        : v.shop === 'garage'
+          ? '#3d4e69'
+          : '#d9d3c5';
   stand(ctx, cam, 215, ROOM.z0 + 70, 1.16, (c) => {
     drawEnemy(
       c,
@@ -397,7 +428,11 @@ export function drawInterior(ctx: CanvasRenderingContext2D, cam: Cam, v: Interio
     ctx.translate(tag.x, tag.y);
     ctx.scale(tag.s, tag.s);
     paperRect(ctx, -34, -20, 68, 18, PAL.cream, v.seed + 120, 0.4, { shadow: 0.12, edge: 1 });
-    paperText(ctx, 'CLERK', 0, -6, 9, PAL.ink, { align: 'center', shadow: 0, stroke: null });
+    paperText(ctx, v.shop === 'garage' ? 'MECHANIC' : 'CLERK', 0, -6, 9, PAL.ink, {
+      align: 'center',
+      shadow: 0,
+      stroke: null,
+    });
     ctx.restore();
   }
 
@@ -462,6 +497,99 @@ export function drawInterior(ctx: CanvasRenderingContext2D, cam: Cam, v: Interio
 }
 
 /**
+ * The inside of a garage: the shutter down the back, the bench and the tyre
+ * wall either side, and the car it keeps up on the slab. The shutter stays
+ * shut — you leave the way you came in, and the car goes out through the same
+ * door onto the same street, in the same frame.
+ */
+function drawGarage(ctx: CanvasRenderingContext2D, cam: Cam, v: InteriorView, sign: string): void {
+  // Oil on the concrete, where cars have stood and leaked.
+  for (let i = 0; i < 5; i++) {
+    const x = -180 + hash(v.seed + i * 5.1) * 340;
+    const z = ROOM.z0 + 90 + hash(v.seed + i * 9.7) * 220;
+    const p = projectAt(cam, x, z, 0);
+    if (!p) continue;
+    paperEllipse(
+      ctx,
+      p.x,
+      p.y,
+      (18 + hash(v.seed + i) * 26) * p.s,
+      (8 + hash(v.seed + i * 2) * 10) * p.s,
+      'rgba(58,52,46,0.22)',
+      v.seed + 300 + i,
+      0.8,
+      10,
+      { shadow: 0, stroke: null },
+    );
+  }
+
+  // The shutter, panel by panel, with the name on a brass plate over it.
+  stand(ctx, cam, 0, ROOM.z0 + 8, 1, (c) => {
+    paperRect(c, -252, -198, 504, 198, '#484f4b', v.seed + 401, 1.3, { shadow: 0.26 });
+    for (let i = 0; i < 9; i++) {
+      paperRect(c, -246, -190 + i * 21, 492, 17, i % 2 ? '#59615c' : '#515955', v.seed + 410 + i, 0.7, {
+        shadow: 0.08,
+        edge: 1,
+      });
+    }
+    paperRect(c, -128, -232, 256, 32, '#b39870', v.seed + 421, 0.9, { shadow: 0.24 });
+    paperText(c, sign, 0, -210, fitSize(c, sign, 220, 15), PAL.black, { align: 'center', shadow: 0.16, stroke: null });
+    // Hazard paint along the sill.
+    for (let i = 0; i < 10; i++) {
+      paperRect(c, -236 + i * 48, -14, 24, 8, i % 2 ? PAL.mustard : '#2f2b26', v.seed + 430 + i, 0.3, { shadow: 0 });
+    }
+  });
+
+  // Tyres up the left wall, stacked the way a garage stacks what it will not sell.
+  stand(ctx, cam, ROOM.x0 + 34, ROOM.z0 + 96, 1, (c) => {
+    for (let r = 0; r < 3; r++) {
+      for (let i = 0; i < 3; i++) {
+        paperEllipse(c, -30 + i * 30, -30 - r * 30, 15, 15, '#2f2b26', v.seed + 440 + r * 4 + i, 0.6, 12, {
+          shadow: 0.14,
+        });
+        paperEllipse(c, -30 + i * 30, -30 - r * 30, 6, 6, '#8d8677', v.seed + 450 + r * 4 + i, 0.4, 12, { shadow: 0 });
+      }
+    }
+  });
+
+  // The bench, and the board of tools over it, on the right.
+  stand(ctx, cam, ROOM.x1 - 44, ROOM.z0 + 100, 1, (c) => {
+    paperRect(c, -88, -66, 176, 66, '#6b5741', v.seed + 461, 1.1, { shadow: 0.24 });
+    paperRect(c, -94, -74, 188, 10, '#8a6b4a', v.seed + 462, 0.6, { shadow: 0.18, edge: 1.1 });
+    paperRect(c, -84, -150, 168, 66, '#5a5d57', v.seed + 463, 0.9, { shadow: 0.2 });
+    for (let i = 0; i < 4; i++) {
+      const x = -62 + i * 40;
+      paperRect(c, x, -142, 5, 34, '#b8ae99', v.seed + 470 + i, 0.3, { shadow: 0.08 });
+      paperRect(c, x - 4, -112, 13, 7, '#b8ae99', v.seed + 480 + i, 0.3, { shadow: 0.08 });
+    }
+    paperRect(c, -70, -92, 18, 18, '#b8332c', v.seed + 490, 0.4, { shadow: 0.12, edge: 1 });
+  });
+
+  // The slab, then the car on it.
+  const slab = projectAt(cam, GARAGE_SPOT.x, GARAGE_SPOT.z, 0);
+  if (slab) {
+    ctx.save();
+    ctx.translate(slab.x, slab.y);
+    ctx.scale(slab.s, slab.s);
+    paperRect(ctx, -124, -8, 248, 16, '#6e6b64', v.seed + 501, 0.9, { shadow: 0.2, edge: 1.2 });
+    paperRect(ctx, -116, -12, 232, 6, '#8e8b82', v.seed + 502, 0.5, { shadow: 0.1, stroke: null });
+    ctx.restore();
+  }
+  const model = v.car ?? 'hotrod';
+  stand(ctx, cam, GARAGE_SPOT.x, GARAGE_SPOT.z + 8, 1, (c) => {
+    drawVehicle(c, GARAGE_MODELS[model].color, model, v.seed + 3, 'side', false, 0, v.tick);
+  });
+
+  // The lamp over the slab, pooling on the paint.
+  if (slab) {
+    paperEllipse(ctx, slab.x, slab.y - 12 * slab.s, 150 * slab.s, 42 * slab.s, 'rgba(255,246,214,0.13)', v.seed + 511, 1.2, 14, {
+      shadow: 0,
+      stroke: null,
+    });
+  }
+}
+
+/**
  * The largest size at which `text` fits `maxW`, measured with the real font:
  * Arial Black is much wider than a characters-times-em guess, which is how long
  * shop names used to run off their sign boards.
@@ -492,6 +620,33 @@ export function drawShopFront(
 ): void {
   const def = SHOPS[kind];
   const halfW = w / 2;
+
+  // A garage front is a shutter rather than a shop window: one wide ribbed door,
+  // the sign over it, hazard paint at the sill.
+  if (kind === 'garage') {
+    paperRect(ctx, -halfW + 6, -126, w - 12, 126, def.base, seed + 300, 1.2, { shadow: 0.2 });
+    const sw = Math.min(w - 40, 158);
+    paperRect(ctx, -sw / 2, -118, sw, 106, '#424844', seed + 301, 1.1, { shadow: 0.26, edge: 1.2 });
+    for (let i = 0; i < 6; i++) {
+      paperRect(ctx, -sw / 2 + 4, -112 + i * 17, sw - 8, 13, i % 2 ? '#59615c' : '#515955', seed + 310 + i, 0.5, {
+        shadow: 0.06,
+        stroke: null,
+      });
+    }
+    for (let i = 0; i < 8; i++) {
+      paperRect(ctx, -sw / 2 + (i * sw) / 8, -20, sw / 16, 8, i % 2 ? PAL.mustard : '#2f2b26', seed + 320 + i, 0.3, {
+        shadow: 0,
+        stroke: null,
+      });
+    }
+    paperRect(ctx, -halfW + 10, -162, w - 20, 36, PAL.cream, seed + 330, 1.1, { shadow: 0.28 });
+    paperText(ctx, def.sign, 0, -138, fitSize(ctx, def.sign, w - 46, 14), PAL.black, {
+      align: 'center',
+      shadow: 0.16,
+      stroke: null,
+    });
+    return;
+  }
 
   // Ground floor: its own card of paint, over the house's plaster.
   paperRect(ctx, -halfW + 6, -126, w - 12, 126, def.base, seed + 300, 1.2, { shadow: 0.2 });
