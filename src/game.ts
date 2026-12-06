@@ -97,6 +97,16 @@ import { DAY_SECONDS, Sky, skyAt } from './daylight';
 import { CockpitState, drawCockpit } from './cockpit';
 import { drawFlareOverlay, drawPaperTexture, sunAngle, sunRidge } from './renderer';
 import { drawDeath } from './death';
+import {
+  ENTRY,
+  SHOPS,
+  ShopKind,
+  WALK,
+  doorOf,
+  drawInterior,
+  drawShopSign,
+  pickCard,
+} from './interiors';
 import { CAREER, recordGun, recordRun, recordWave, saveCareer } from './progress';
 import { PAGE_NAMES, PAUSE_COUNT, drawOptions, drawPauseMenu, optionPick, optionRows, pausePick } from './menu';
 import { SETTINGS, dayMul, resetSettings, viewMul } from './settings';
@@ -239,6 +249,8 @@ interface Building {
   tall: boolean;
   /** Which way the shopfront looks, so the sides and back read differently. */
   face: number;
+  /** A shop you can walk into, and which counter it keeps. */
+  shop?: ShopKind;
 }
 
 interface Pond {
@@ -499,6 +511,13 @@ export class Game {
    * not capture reads as the browser's rule rather than as a broken game.
    */
   pointerLockBlocked = false;
+  /**
+   * The room you are standing in, if any. A shop is its own little set: the
+   * street stops updating and the camera walks a paper floor instead.
+   */
+  interior: { kind: ShopKind; seed: number; fade: number; hot: number } | null = null;
+  /** Where the street door put you, so leaving puts you back on the sidewalk. */
+  private shopReturn = { x: 0, z: 0, yaw: 0 };
 
   swayX = 0;
   swayY = 0;
@@ -691,6 +710,7 @@ export class Game {
     });
 
     // the sign that greets you
+    this.placeShops();
     this.props.push({ kind: 'sign', x: 210, z: 940, r: 0, seed: 777 });
     this.props.push({ kind: 'sign', x: -320, z: -640, r: 0, seed: 778 });
 
@@ -824,6 +844,47 @@ export class Game {
     e.tx = x + (Math.random() - 0.5) * 700;
     e.tz = z + (Math.random() - 0.5) * 700;
     this.enemies.push(e);
+  }
+
+  /**
+   * The three storefronts, put where you will trip over them: on the paper
+   * street just up from the spawn, facing the road. Each is an ordinary
+   * building with a shop on it, so the walls, the shade and the collision are
+   * the ones every other block already uses.
+   */
+  private placeShops(): void {
+    const plan: { kind: ShopKind; x: number; z: number }[] = [
+      { kind: 'guns', x: -280, z: 700 },
+      { kind: 'clothes', x: 260, z: 760 },
+      { kind: 'food', x: -10, z: 960 },
+    ];
+    const colors: Record<ShopKind, string> = {
+      guns: '#c4b49a',
+      clothes: '#d3bfae',
+      food: '#c9c3a6',
+    };
+    plan.forEach((p, i) => {
+      // Nudge off whatever the generator already put on that lot.
+      let x = p.x;
+      let z = p.z;
+      for (let k = 0; k < 24; k++) {
+        if (!this.blocked(x, z, 150) && !waterAt(x, z)) break;
+        x = p.x + Math.cos(k * 1.9) * (40 + k * 26);
+        z = p.z + Math.sin(k * 1.9) * (40 + k * 26);
+      }
+      this.buildings.push({
+        x,
+        z,
+        w: 190,
+        h: 190,
+        color: colors[p.kind],
+        seed: 900 + i * 17,
+        tall: false,
+        // Facing back down the street at the spawn, where the player starts.
+        face: Math.atan2(0 - x, 300 - z),
+        shop: p.kind,
+      });
+    });
   }
 
   private city(cx: number, cz: number, seed: number): void {
@@ -1130,6 +1191,7 @@ export class Game {
     this.cash = Math.max(0, 750 - this.medBill);
     this.medBill = 0;
     this.deathT = 0;
+    this.interior = null;
     this.transactions = [];
     this.messages = [];
     this.unread = 0;
@@ -2915,6 +2977,13 @@ export class Game {
       return;
     }
 
+    // A shop is a room, not the street: the weather, the traffic and the crowd
+    // are all outside, and the day does not move on while you are shopping.
+    if (this.interior) {
+      this.interiorMove(dt);
+      return;
+    }
+
     // The paper day keeps rolling while you are out in it.
     this.hour = (this.hour + (dt * 24 * dayMul()) / DAY_SECONDS) % 24;
 
@@ -3608,12 +3677,24 @@ export class Game {
   /** E does whatever is closest: a conversation, a car, or a pickup. */
   interact(): void {
     if (this.mode !== 'playing' || this.wheelOpen) return;
+    // Inside a shop, E is the counter.
+    if (this.interior) {
+      this.interiorBuy();
+      return;
+    }
     if (this.talkNpc) {
       this.advanceTalk();
       return;
     }
     if (this.driving) {
       this.exitVehicle();
+      return;
+    }
+    // A shop door beats a conversation: the door is a place you walk up to, and
+    // a talker loitering on the apron should not swallow the shop.
+    const doorShop = this.nearestShop();
+    if (doorShop) {
+      this.enterShop(doorShop);
       return;
     }
     const npc = this.nearestNpc();
@@ -3708,8 +3789,221 @@ export class Game {
     this.bannerText = recordGun(l.def) ? `${ITEMS[l.def].name}  NEW` : ITEMS[l.def].name;
   }
 
+  // -------------------------------------------------------------------------
+  // Shops
+  // -------------------------------------------------------------------------
+
+  /** The shop door within reach, if the street has one under your feet. */
+  nearestShop(): Building | null {
+    if (this.driving || this.interior) return null;
+    let best: Building | null = null;
+    let bd = 120;
+    for (const b of this.buildings) {
+      if (!b.shop) continue;
+      const d = doorOf(b);
+      const dist = Math.hypot(d.x - this.cam.x, d.z - this.cam.z);
+      if (dist < bd) {
+        bd = dist;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  /** Through the door. The room is its own set with its own walking. */
+  enterShop(b: Building): void {
+    if (!b.shop || this.interior) return;
+    this.shopReturn = { x: this.cam.x, z: this.cam.z, yaw: this.cam.yaw };
+    this.interior = { kind: b.shop, seed: b.seed, fade: 0, hot: -1 };
+    this.cam.x = ENTRY.x;
+    this.cam.z = ENTRY.z;
+    this.cam.yaw = ENTRY.yaw;
+    this.cam.pitch = 0;
+    this.third = false;
+    this.shootHeld = false;
+    this.keys.clear();
+    this.bannerT = 0;
+    this.sfx.tick();
+  }
+
+  /** Back out onto the sidewalk, at the door you came in by. */
+  leaveInterior(): void {
+    if (!this.interior) return;
+    this.interior = null;
+    this.cam.x = this.shopReturn.x;
+    this.cam.z = this.shopReturn.z;
+    this.cam.yaw = this.shopReturn.yaw;
+    this.cam.pitch = 0;
+    this.keys.clear();
+    this.sfx.tick();
+  }
+
+  /** A shop floor: short strides, walls instead of the sea, no weather. */
+  private interiorMove(dt: number): void {
+    const k = this.keys;
+    let fwd = 0;
+    let strafe = 0;
+    if (k.has('w') || k.has('arrowup')) fwd += 1;
+    if (k.has('s') || k.has('arrowdown')) fwd -= 1;
+    if (k.has('a')) strafe -= 1;
+    if (k.has('d')) strafe += 1;
+    if (k.has('arrowleft') || k.has('q')) this.cam.yaw -= TURN * dt;
+    if (k.has('arrowright')) this.cam.yaw += TURN * dt;
+
+    const sn = Math.sin(this.cam.yaw);
+    const cs = Math.cos(this.cam.yaw);
+    const step = SPEED * 0.6 * dt;
+    this.cam.x += (sn * fwd - cs * strafe) * step;
+    this.cam.z += (cs * fwd + sn * strafe) * step;
+    this.cam.x = Math.max(WALK.x0, Math.min(WALK.x1, this.cam.x));
+    this.cam.z = Math.max(WALK.z0, Math.min(WALK.z1, this.cam.z));
+
+    const iv = this.interior;
+    if (iv) {
+      iv.fade = Math.min(1, iv.fade + dt * 4.5);
+      // Read the aim off the same pose the frame is drawn from.
+      this.shotCam = { x: this.cam.x, z: this.cam.z, yaw: this.cam.yaw, eye: EYE, pitch: this.cam.pitch };
+      iv.hot = pickCard(this.shotCam, iv.kind);
+    }
+  }
+
+  /** E or a click at the counter: buy whatever the crosshair is resting on. */
+  interiorBuy(): void {
+    const iv = this.interior;
+    if (!iv) return;
+    const def = SHOPS[iv.kind];
+    const item = iv.hot >= 0 ? def.items[iv.hot] : null;
+    if (!item) {
+      this.bannerT = 1.5;
+      this.bannerText = 'LOOK AT WHAT YOU WANT FIRST';
+      this.sfx.tick();
+      return;
+    }
+    if (this.cash < item.price) {
+      this.bannerT = 1.6;
+      this.bannerText = `NOT ENOUGH  -$${item.price - this.cash} SHORT`;
+      this.sfx.tick();
+      return;
+    }
+
+    if (iv.kind === 'guns') {
+      const gun = ITEMS[item.def];
+      if (this.loadout.has(item.def)) {
+        this.bannerT = 1.8;
+        this.bannerText = `ALREADY CARRYING THE ${gun.name}`;
+        this.sfx.tick();
+        return;
+      }
+      if (!this.loadout.add(item.def)) {
+        this.bannerT = 1.8;
+        this.bannerText = 'NO ROOM ON THE WHEEL';
+        this.sfx.tick();
+        return;
+      }
+      recordGun(item.def);
+      this.pay(item.price);
+      this.bannerT = 1.8;
+      this.bannerText = `${gun.name}  BOUGHT`;
+      this.sfx.sting();
+      return;
+    }
+
+    if (iv.kind === 'clothes') {
+      const fit = ITEMS[item.def];
+      if (fit.shirt && fit.pants) {
+        this.look = { ...this.look, shirt: fit.shirt, pants: fit.pants };
+      }
+      this.pay(item.price);
+      this.bannerT = 1.8;
+      this.bannerText = `${fit.name}  ON`;
+      this.sfx.tick();
+      return;
+    }
+
+    // Food is the only thing between waves that gives health back.
+    if (this.health >= 99.5) {
+      this.bannerT = 1.6;
+      this.bannerText = 'YOU ARE NOT HUNGRY';
+      this.sfx.tick();
+      return;
+    }
+    const before = this.health;
+    this.health = Math.min(100, this.health + (item.heal ?? 0));
+    const got = Math.round(this.health - before);
+    this.pay(item.price);
+    this.bannerT = 1.8;
+    this.bannerText = `${item.label}   +${got} HEALTH`;
+    this.sfx.tick();
+  }
+
+  /** Out of the wallet, with the same little green flash the street uses. */
+  private pay(price: number): void {
+    this.cash = Math.max(0, this.cash - price);
+    this.cashDelta = -price;
+    this.cashFlash = 1.6;
+  }
+
+  /** The room, drawn instead of the street, with a counter's own small HUD. */
+  private renderInterior(ctx: CanvasRenderingContext2D, _dt: number): void {
+    const iv = this.interior;
+    if (!iv) return;
+    const def = SHOPS[iv.kind];
+
+    ctx.save();
+    ctx.translate(0, pitchPx(this.shotCam));
+    drawInterior(ctx, this.shotCam, {
+      shop: iv.kind,
+      seed: iv.seed,
+      hot: iv.hot,
+      tick: this.clock,
+      fade: iv.fade,
+    });
+    ctx.restore();
+
+    // The reticle, so the cards have something to be aimed with.
+    paperEllipse(ctx, VIEW_W / 2, VIEW_H / 2, 6, 6, 'rgba(43,39,36,0.55)', 1500, 0.35, 9, {
+      shadow: 0,
+      stroke: null,
+    });
+
+    // The wallet, in the card the street already uses for it.
+    plate(ctx, VIEW_W - 236, 22, 212, 44, 1501, 0.9);
+    paperText(ctx, formatMoney(this.cash), VIEW_W - 36, 54, 24, this.cashFlash > 0 ? '#3f6b34' : PAL.black, {
+      align: 'right',
+      shadow: 0,
+      stroke: null,
+    });
+
+    // Whose counter this is, torn off the same stock as everything else.
+    paperRect(ctx, 24, 22, 322, 40, PAL.cream, 1502, 1.1, { shadow: 0.24 });
+    paperText(ctx, def.sign, 40, 50, 15, PAL.black, { shadow: 0.16, stroke: null });
+
+    // The bottom strip: what the keys do, and what is under the aim.
+    const item = iv.hot >= 0 ? def.items[iv.hot] : null;
+    const hint = item ? `BUY  ${item.label}   $${item.price}` : 'WALK UP TO THE COUNTER';
+    ctx.save();
+    ctx.font = '900 13px "Arial Black", "Arial Bold", Impact, sans-serif';
+    const tw = ctx.measureText(hint).width;
+    ctx.restore();
+    const w = 60 + tw;
+    const px = VIEW_W / 2 - w / 2;
+    plate(ctx, px, VIEW_H - 122, w, 38, 1503, 0.9);
+    paperRect(ctx, px + 10, VIEW_H - 114, 22, 22, PAL.black, 1504, 0.4, { shadow: 0, edge: 1 });
+    paperText(ctx, 'E', px + 21, VIEW_H - 97, 12, PAL.cream, { align: 'center', shadow: 0, stroke: null });
+    paperText(ctx, hint, px + 44, VIEW_H - 97, 13, PAL.black, { shadow: 0, stroke: null });
+    paperText(ctx, 'ESC  LEAVE', VIEW_W / 2, VIEW_H - 70, 11, PAL.kraftDark, {
+      align: 'center',
+      shadow: 0.2,
+      stroke: null,
+    });
+
+    if (this.bannerT > 0) drawBanner(ctx, this.bannerText, this.bannerT);
+    if (SETTINGS.grain) drawPaperTexture(ctx, 0.18, true);
+  }
+
   /** TAB down: the wheel comes up and the world drops to a crawl. */
   openWheel(): void {
+    if (this.interior) return;
     if (this.mode !== 'playing' || this.talkNpc || this.phoneOpen || this.mapOpen) return;
     // No guns in the driver's seat or in the water, so there is nothing to pick.
     if (this.driving || this.swim > 0.5) return;
@@ -3774,6 +4068,11 @@ export class Game {
    * span is the one way this can go wrong, so the seams below are marked.
    */
   render(ctx: CanvasRenderingContext2D, dt = 1 / 60): void {
+    // A shop is its own set, drawn instead of the street.
+    if (this.interior) {
+      this.renderInterior(ctx, dt);
+      return;
+    }
     // The same pose the reticle and shot use this frame.
     const cam = this.shotCam;
     const sky = this.weather.tint(this.space.tint(skyAt(this.hour)));
@@ -3982,6 +4281,9 @@ export class Game {
         c.scale(p.s * flip, p.s);
         if (b.tall) drawBuilding(c, b.seed, b.w, b.h, b.color, side, sky.lights);
         else drawHouse(c, b.seed, b.w, b.h, b.color, side, sky.lights);
+        // A shop wears its sign over the door, so the street tells you which
+        // storefront is worth walking up to.
+        if (b.shop) drawShopSign(c, b.shop, b.w, b.h, b.seed);
         c.restore();
       });
     }
@@ -4571,7 +4873,10 @@ export class Game {
         prompt = 'GET OUT';
       } else {
         const npcNear = this.nearestNpc();
-        if (npcNear) {
+        const shopNear = this.nearestShop();
+        if (shopNear?.shop) {
+          prompt = `ENTER  ${SHOPS[shopNear.shop].sign}`;
+        } else if (npcNear) {
           prompt = `TALK TO  ${npcNear.def.name}`;
         } else {
           const veh = this.nearestVehicle();

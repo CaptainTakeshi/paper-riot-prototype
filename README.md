@@ -54,6 +54,13 @@ it's a lot nicer with it. Chrome, Edge or Firefox.
   buzz, bayou lever and double trouble come off the paper people who drop them.
   Weapon wheel on `TAB`, reload on `R`, bullet holes and blood stay where you
   put them.
+- **Shops you can walk into** — three storefronts on the strip just up from
+  where you spawn. *Palmetto Gun & Pawn* sells the wheels' hardware,
+  *Sweatport Threads* sells shirts and pants your character keeps wearing, and
+  *El Papi's Cuban* sells health. Walk up to the sign, `E` to go in, aim at a
+  card on the counter and `E` (or click) to buy, `ESC` to leave. The insides are
+  real rooms on the paper floor: walls, a counter, a clerk and a price card per
+  item — and the street freezes while you are in one.
 - **Getting around** — walk, sprint, crouch, swim, drive sedans/pickups/vans,
   take a boat out.
 - **A phone** (`P`) — apps, jobs, a map, bail bonds when the cops get interested.
@@ -74,7 +81,7 @@ it's a lot nicer with it. Chrome, Edge or Firefox.
 | mouse | look (drag if pointer lock is refused) |
 | left click | fire — hold to keep firing |
 | `R` | reload |
-| `E` | talk / get in / get out |
+| `E` | talk / get in / enter a shop / buy / get out |
 | `TAB` | weapon wheel (hold) |
 | `V` | first / third person |
 | `P` | phone |

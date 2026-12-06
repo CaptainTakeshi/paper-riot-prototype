@@ -140,6 +140,11 @@ canvas.addEventListener('mousedown', (ev) => {
     game.respawn();
     return;
   }
+  // In a shop the trigger buys: the crosshair picks the card, the click takes it.
+  if (game.interior) {
+    if (ev.button === 0) game.interiorBuy();
+    return;
+  }
   dragging = true;
   if (ev.button === 0) {
     game.shootHeld = true;
@@ -206,6 +211,20 @@ window.addEventListener('keydown', (ev) => {
 
   // Space is the handbrake and Tab swaps pages; neither should move the focus.
   if (key === ' ' || key === 'tab') ev.preventDefault();
+
+  // A shop is a room: the keyboard walks it and E is the counter, but the
+  // wheel, the phone, the map and the trigger all belong to the street.
+  if (game.interior) {
+    if (key === 'escape' || key === 'q') {
+      game.leaveInterior();
+      return;
+    }
+    if (key === 'e' || key === 'enter') {
+      game.interact();
+      return;
+    }
+    if (key === 'tab' || key === 'p' || key === 'm' || key === 'r' || key === 'v') return;
+  }
 
   if (game.phoneOpen) {
     if (key === 'p' || key === 'escape') game.closePhone();
