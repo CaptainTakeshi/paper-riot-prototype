@@ -102,9 +102,11 @@ ways to hold it.
   item — and the street freezes while you are in one.
 - **Garages** — *Sweatport Motor Co.* keeps two, one off each end of the strip,
   and each has a car behind its shutter that nothing on the street can match.
-  Walk in through the door, walk up to the car, `E`: the room closes and you are
-  already sitting in it on the pavement outside — same frame, same street, no
-  loading in between. Inside is the same kind of set as the shops: oil on the
+  Walk in through the service door, walk up to the car, `E`: the room closes and
+  you are already sitting in it on the pavement outside — same frame, same
+  street, no loading in between. It comes out on the nearest clear spot it can
+  find, off the pavement, on dry paper and clear of walls and other cars, so a
+  garage hemmed in by the block next door cannot drop you into it. Inside is the same kind of set as the shops: oil on the
   concrete, tyres up the wall, a bench, a mechanic, hazard paint, and the car up
   on the slab. The *Gator Roadster* and the *Sheet Metal Nine* pull harder, turn
   tighter and stop shorter than a street sedan — they are for leaving traffic

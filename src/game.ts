@@ -4077,6 +4077,29 @@ export class Game {
   }
 
   /**
+   * Somewhere on the street the car can actually come out onto: off the
+   * pavement in front of the door, on dry paper, clear of walls and of any other
+   * car. The nearest clear spot wins; the fan widens before it gives up, because
+   * a garage can end up boxed in by whatever the generator put next door.
+   */
+  garageOutSpot(b: Building): { x: number; z: number } | null {
+    const door = doorOf(b);
+    for (const dist of [70, 110, 160, 220, 300, 400, 520]) {
+      for (const off of [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6]) {
+        const a = b.face + off;
+        const x = door.x + Math.sin(a) * dist;
+        const z = door.z + Math.cos(a) * dist;
+        if (Math.abs(x) > WORLD - 80 || Math.abs(z) > WORLD - 80) continue;
+        if (waterAt(x, z)) continue;
+        if (this.blocked(x, z, 70)) continue;
+        if (this.vehicles.some((v) => !v.wrecked && Math.hypot(v.x - x, v.z - z) < 90)) continue;
+        return { x, z };
+      }
+    }
+    return null;
+  }
+
+  /**
    * The car behind the shutter. The room closes and the car is already on the
    * pavement outside the door with you in it — same frame, same street, nothing
    * loaded in between. It comes out nose-first because that is the way the door
@@ -4086,14 +4109,11 @@ export class Game {
     const b = this.garageBuilding;
     const model = this.garageModel;
     if (!b || !model) return;
-    const door = doorOf(b);
-    const v = makeGarageCar(
-      model,
-      door.x + Math.sin(b.face) * 46,
-      door.z + Math.cos(b.face) * 46,
-      b.face,
-      b.seed + this.tick,
-    );
+    const spot = this.garageOutSpot(b);
+    // Nowhere to put it is better than a car folded into a wall or floating in
+    // the bay: stay in the room and say why.
+    if (!spot) return this.refuse('NOWHERE TO PUT IT OUT FRONT', 2.2);
+    const v = makeGarageCar(model, spot.x, spot.z, b.face, b.seed + this.tick);
     this.vehicles.push(v);
     this.leaveInterior();
     this.enterVehicle(v);

@@ -639,6 +639,15 @@ export function drawShopFront(
         stroke: null,
       });
     }
+    // A service door cut into the shutter, so the way in reads as a way in.
+    const dw = Math.max(24, sw * 0.22);
+    const dx = sw / 2 - dw - 5;
+    paperRect(ctx, dx, -102, dw, 88, shadeOf(def.base, -0.06), seed + 340, 0.8, { shadow: 0.2, edge: 1.2 });
+    paperRect(ctx, dx + 4, -96, dw - 8, 26, mixHex('#cfe3ea', '#ffd68c', lights), seed + 341, 0.4, {
+      shadow: 0,
+      edge: 1,
+    });
+    paperRect(ctx, dx + 2, -56, 4, 12, PAL.mustard, seed + 342, 0.3, { shadow: 0, edge: 1 });
     paperRect(ctx, -halfW + 10, -162, w - 20, 36, PAL.cream, seed + 330, 1.1, { shadow: 0.28 });
     paperText(ctx, def.sign, 0, -138, fitSize(ctx, def.sign, w - 46, 14), PAL.black, {
       align: 'center',
