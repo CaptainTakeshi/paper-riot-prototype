@@ -919,7 +919,11 @@ export class Game {
       z = Math.max(-WORLD + 60, Math.min(WORLD - 60, this.cam.z + Math.sin(a) * r));
       if (!waterAt(x, z)) break;
     }
-    this.enemies.push(makeEnemy('cop', x, z));
+    const cop = makeEnemy('cop', x, z);
+    // The hardware climbs with the heat, and the drop follows the same ladder, so
+    // what you take off a cop is what he was shooting at you with.
+    cop.gun = this.heat >= 4 ? 'rifle' : this.heat >= 2 ? 'double' : 'revolver';
+    this.enemies.push(cop);
   }
 
   // -------------------------------------------------------------------------
@@ -2610,13 +2614,20 @@ export class Game {
    * district can afford is what the body had on it.
    */
   private dropGear(e: Enemy): void {
-    if (e.kind !== 'cop' && Math.random() > 0.55) return;
+    // Cops drop exactly the hardware they were pointing at you.
+    if (e.gun) {
+      this.loot.push({ x: e.x, z: e.z, def: e.gun, seed: this.tick + Math.floor(e.x) });
+      if (this.loot.length > 220) this.loot.splice(0, this.loot.length - 220);
+      return;
+    }
+    // The crowd is stingier than the law, and a bruiser always carries something
+    // worth the trouble of taking down.
+    const chance = e.kind === 'bruiser' ? 1 : e.kind === 'civilian' ? 0.42 : 0.45;
+    if (Math.random() > chance) return;
     const roll = Math.random();
     let def: string;
-    if (e.kind === 'cop') {
-      def = this.heat >= 4 ? 'rifle' : this.heat >= 2 ? 'double' : 'revolver';
-    } else if (e.kind === 'civilian') {
-      def = roll < 0.2 ? ['revolver', 'lever', 'double'][Math.floor(Math.random() * 3)] : 'soda';
+    if (e.kind === 'civilian') {
+      def = roll < 0.12 ? ['revolver', 'lever', 'double'][Math.floor(Math.random() * 3)] : 'soda';
     } else {
       const where = this.districtAt(e.x, e.z);
       if (where === 'VICE SWEAT' || where === 'PALM SWEAT BEACH') {
@@ -2630,6 +2641,58 @@ export class Game {
     this.loot.push({ x: e.x, z: e.z, def, seed: this.tick + Math.floor(e.x) });
     // The street only holds so much paper; the oldest cards blow away.
     if (this.loot.length > 220) this.loot.splice(0, this.loot.length - 220);
+  }
+
+  /**
+   * A cop with a gun fights like one: holds the line, aims, and puts a round
+   * down the street. It is a roll and not a homing missile, so distance, a hop
+   * and a crouch all move the odds, and a miss still knocks paper off whatever
+   * was behind you.
+   */
+  private copShoot(e: Enemy): void {
+    const gun = e.gun ?? 'revolver';
+    const rifle = gun === 'rifle';
+    const dx = this.cam.x - e.x;
+    const dz = this.cam.z - e.z;
+    const dist = Math.hypot(dx, dz) || 1;
+    const fx = dx / dist;
+    const fz = dz / dist;
+
+    this.sfx.shot(gun);
+    // A short paper tracer, so you can read where the round came from.
+    for (let i = 1; i <= 3; i++) {
+      this.puffs.push({
+        x: e.x + fx * (i / 3.4) * dist,
+        z: e.z + fz * (i / 3.4) * dist,
+        y: 74,
+        r: i === 3 ? 2.2 : 1.3,
+        life: 0.15,
+        rise: 6,
+        vx: 0,
+        vz: 0,
+        seed: this.tick + i + Math.floor(e.x),
+        dark: true,
+      });
+    }
+
+    const reach = (rifle ? 0.8 : 0.66) - Math.min(0.42, dist / 2800);
+    if (this.hopY > 18 || Math.random() > reach) {
+      this.puffs.push({
+        x: this.cam.x + (Math.random() - 0.5) * 190,
+        z: this.cam.z + (Math.random() - 0.5) * 190,
+        y: 60 + Math.random() * 60,
+        r: 2.6,
+        life: 0.4,
+        rise: 30,
+        vx: 0,
+        vz: 0,
+        seed: this.tick + 7,
+        dark: false,
+      });
+    } else {
+      this.damage((rifle ? 16 : gun === 'double' ? 21 : 13) * (1 - 0.35 * this.crouch));
+    }
+    if (this.puffs.length > 180) this.puffs.splice(0, this.puffs.length - 180);
   }
 
   private damage(amount: number): void {
@@ -2861,6 +2924,12 @@ export class Game {
 
     for (const e of this.enemies) {
       if (!updateEnemy(e, this.cam.x, this.cam.z, dt, this.tick)) continue;
+      // A cop with a gun is shooting, not swinging: the range, a hop and a
+      // crouch all change whether the round lands.
+      if (e.gun && Math.hypot(e.x - this.cam.x, e.z - this.cam.z) > 140) {
+        this.copShoot(e);
+        continue;
+      }
       // A hop carries you over the swing; a crouch ducks part of it. Neither
       // helps against a car going up, which is why this lives here and not in
       // damage().

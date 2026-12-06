@@ -55,6 +55,8 @@ export interface Enemy {
   tz: number;
   /** Which way they are looking, so chasers show a face and fleers a back. */
   face: number;
+  /** What the cop is carrying. Armed cops hold a firing line instead of rushing. */
+  gun: string | null;
 }
 
 const STATS: Record<EnemyKind, { hp: number; speed: number; radius: number; size: number; dmg: number }> = {
@@ -90,6 +92,7 @@ export function makeEnemy(kind: EnemyKind, x: number, z: number): Enemy {
     tx: x,
     tz: z,
     face: 0,
+    gun: null,
   };
 }
 
@@ -154,8 +157,26 @@ export function updateEnemy(e: Enemy, px: number, pz: number, dt: number, tick: 
     return false;
   }
 
+  // Armed cops do not close the way the crowd does. They want a firing line:
+  // walk in if they are out of range, back off if you crowd them, and shoot
+  // from the gap. Corner one and the rifle becomes a club.
+  const gun = e.gun;
+  const hold = gun === 'rifle' ? 560 : gun === 'double' ? 330 : 410;
+
   if (e.state === 'chase') {
-    if (dist > e.radius + 44) {
+    if (gun && dist > 110) {
+      if (dist > hold + 80) {
+        e.x += (dx / dist) * e.speed * dt;
+        e.z += (dz / dist) * e.speed * dt;
+      } else if (dist < hold - 80) {
+        e.x -= (dx / dist) * e.speed * dt * 0.7;
+        e.z -= (dz / dist) * e.speed * dt * 0.7;
+      } else {
+        e.state = 'windup';
+        e.timer = gun === 'rifle' ? 0.45 : 0.6;
+        e.headVel -= 5;
+      }
+    } else if (dist > e.radius + 44) {
       e.x += (dx / dist) * e.speed * dt;
       e.z += (dz / dist) * e.speed * dt;
     } else {
@@ -167,7 +188,7 @@ export function updateEnemy(e: Enemy, px: number, pz: number, dt: number, tick: 
     e.timer -= dt;
     if (e.timer <= 0) {
       e.state = 'recover';
-      e.timer = 0.8;
+      e.timer = gun ? (gun === 'rifle' ? 1.05 : gun === 'double' ? 1.5 : 0.85) : 0.8;
       return true;
     }
   } else {
