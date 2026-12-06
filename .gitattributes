@@ -1,0 +1,8 @@
+# Text is normalised to LF in the repository and checked out with LF on every
+# platform. Without this a Windows clone checks files out as CRLF, the
+# single-file build picks those line endings up out of index.html, and the
+# release asset stops matching the file in the repo byte for byte.
+* text=auto eol=lf
+
+# Real binaries, never touched.
+*.png binary
