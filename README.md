@@ -149,12 +149,13 @@ replay it from the pause menu.
 This is a prototype, so:
 
 - **A resumed wave starts over.** The run is written down every few seconds and
-  again the moment the tab is hidden: wave, score, kills, cash, health, where you
-  were standing, the shirt on your back, the wheel in your hands. What is not
-  written down is the fight — come back to wave seven and its ring fills from the
-  top. Cars, weather, bodies and bullet holes are rebuilt too. The consequence is
-  worth naming rather than hiding: quit mid-replay and clear the same wave twice
-  and it pays its clear bonus twice.
+  again the moment the tab is hidden: wave, score, kills, cash, health, the wanted
+  level, where you were standing, the shirt on your back, the wheel in your hands.
+  What is not written down is the fight — come back to wave seven and its ring
+  fills from the top. Cars, weather, bodies and bullet holes are rebuilt too. A
+  wave this run has already been paid for is written down as paid: clearing its
+  replay hands back no cash, no score and no health, and the banner says
+  `ALREADY PAID` rather than pretending it was a fresh win.
 - **The save lives in the browser, not an account.** It is a `localStorage` entry
   beside the options and the career, so it does not follow you to another machine
   and clearing site data takes it with it. A save older than two weeks is ignored

@@ -329,6 +329,11 @@ export class Game {
   private waveT = 0;
   /** Seconds since the run was last written down. */
   private runSaveT = 0;
+  /**
+   * The highest wave this run has been paid for. A resumed wave comes back with
+   * a full ring, so without this the clear bonus could be farmed by quitting.
+   */
+  private paidThrough = 0;
 
   /**
    * The camera the frame is drawn from. The live `cam` below is the player rig;
@@ -1060,6 +1065,8 @@ export class Game {
     this.kills = s.kills;
     this.cash = s.cash;
     this.health = s.health;
+    this.heat = s.heat;
+    this.paidThrough = s.paid;
     this.hour = s.hour;
     this.cam.x = s.x;
     this.cam.z = s.z;
@@ -1108,6 +1115,8 @@ export class Game {
       kills: this.kills,
       cash: this.cash,
       health: this.health,
+      heat: this.heat,
+      paid: this.paidThrough,
       x: this.cam.x,
       z: this.cam.z,
       yaw: this.cam.yaw,
@@ -1144,14 +1153,25 @@ export class Game {
     // Rounded, because crouching takes fractional damage and the banner would
     // otherwise read out a float. The clamp after it keeps a rounded-up heal
     // from pushing health past 100.
-    const heal = Math.round(Math.max(0, Math.min(20, 100 - this.health)));
+    // A wave this run has already been paid for gets its ring refilled on a
+    // resume, not its bonus: a second clear is a replay, and replaying must not
+    // be worth more than playing.
+    const first = this.wave > this.paidThrough;
+    if (first) this.paidThrough = this.wave;
+    const heal = first ? Math.round(Math.max(0, Math.min(20, 100 - this.health))) : 0;
     this.health = Math.min(100, this.health + heal);
-    this.bannerText = heal > 0 ? `WAVE ${this.wave} CLEARED  +${heal}` : `WAVE ${this.wave} CLEARED`;
-    this.score += 60 * this.wave;
-    this.cash += 40 * this.wave;
-    // Banked the moment the ring is empty, so a tab closed between waves keeps
-    // the wave you actually finished.
-    recordWave(this.wave, this.score);
+    this.bannerText = !first
+      ? `WAVE ${this.wave} CLEARED  ·  ALREADY PAID`
+      : heal > 0
+        ? `WAVE ${this.wave} CLEARED  +${heal}`
+        : `WAVE ${this.wave} CLEARED`;
+    if (first) {
+      this.score += 60 * this.wave;
+      this.cash += 40 * this.wave;
+      // Banked the moment the ring is empty, so a tab closed between waves keeps
+      // the wave you actually finished.
+      recordWave(this.wave, this.score);
+    }
     this.sfx.sting();
   }
 
@@ -1328,6 +1348,7 @@ export class Game {
     // the job calls and the cops stay in the open world.
     this.wave = 0;
     this.waveTotal = 0;
+    this.paidThrough = 0;
     if (this.run === 'wave') {
       this.waveState = 'clear';
       this.waveT = 1.2;

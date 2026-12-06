@@ -91,6 +91,13 @@ export interface RunSave {
   kills: number;
   cash: number;
   health: number;
+  /** The wanted level, so a resume does not hand back a clean slate. */
+  heat: number;
+  /**
+   * The highest wave whose clear bonus has been banked this run. A resumed wave
+   * fills its ring again, so this is what stops the replay paying twice.
+   */
+  paid: number;
   x: number;
   z: number;
   yaw: number;
@@ -142,14 +149,20 @@ export function loadRun(): RunSave | null {
     const guns = Array.isArray(o.guns)
       ? o.guns.filter((g): g is string => typeof g === 'string').slice(0, 8)
       : [];
+    const wave = Math.max(0, Math.floor(num(o.wave, 0)));
+    // Saves written before this field existed were mid-wave by construction, so
+    // every wave below the one being stood on has already been paid for.
+    const paid = Math.max(0, Math.floor(num(o.paid, Math.max(0, wave - 1))));
     return {
       v: 1,
       loop: o.loop,
-      wave: Math.max(0, Math.floor(num(o.wave, 0))),
+      wave,
       score: Math.max(0, Math.floor(num(o.score, 0))),
       kills: Math.max(0, Math.floor(num(o.kills, 0))),
       cash: Math.max(0, Math.floor(num(o.cash, 0))),
       health: Math.max(1, Math.min(100, num(o.health, 100))),
+      heat: Math.max(0, Math.min(5, Math.floor(num(o.heat, 0)))),
+      paid,
       x: num(o.x, 0),
       z: num(o.z, 300),
       yaw: num(o.yaw, 0),
