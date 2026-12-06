@@ -1243,7 +1243,9 @@ export class Game {
     }
     this.waveTotal = placed;
     this.bannerT = 1.8;
-    this.bannerText = `WAVE ${this.wave}`;
+    // Say it up front rather than at the end: a replay is a fight for the fun
+    // of it, not for the score.
+    this.bannerText = this.replaying() ? `WAVE ${this.wave}  ·  REPLAY` : `WAVE ${this.wave}`;
     this.sfx.sting();
   }
 
@@ -2866,19 +2868,24 @@ export class Game {
     if (this.puffs.length > 160) this.puffs.splice(0, this.puffs.length - 160);
   }
 
+  /**
+   * A wave this run has already been paid for, come round again after a resume.
+   * The bodies are still bodies; the points are not.
+   */
+  private replaying(): boolean {
+    return this.wave > 0 && this.wave <= this.paidThrough;
+  }
+
   private killBody(e: Enemy): void {
     const i = this.enemies.indexOf(e);
     if (i >= 0) this.enemies.splice(i, 1);
     this.kills += 1;
-    if (e.kind === 'cop') {
-      this.score += 250;
-      this.raiseHeat(1);
-    } else if (e.kind === 'civilian') {
-      this.score += 50;
-      this.raiseHeat(1);
-    } else {
-      this.score += 100;
-    }
+    // A replayed wave scores nothing at all — not the clear bonus, not the
+    // bodies. Otherwise quitting and resuming a high wave is a score farm, and
+    // the ladder stops meaning anything.
+    const worth = this.replaying() ? 0 : e.kind === 'cop' ? 250 : e.kind === 'civilian' ? 50 : 100;
+    this.score += worth;
+    if (e.kind === 'cop' || e.kind === 'civilian') this.raiseHeat(1);
     this.dropGear(e);
   }
 

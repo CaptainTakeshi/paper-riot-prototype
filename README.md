@@ -156,9 +156,11 @@ This is a prototype, so:
   inside a shop comes back on the pavement outside its door. What is not written
   down is the fight — come back to wave seven and its ring fills from the top.
   Cars, weather, bodies and bullet holes are rebuilt too. A wave this run has
-  already been paid for is written down as paid: clearing its replay hands back
-  no cash, no score and no health, and the banner says `ALREADY PAID` rather than
-  pretending it was a fresh win.
+  already been paid for is written down as paid, and its replay pays nothing at
+  all — no cash, no health, no points for the bodies — because quitting and
+  resuming a high wave would otherwise be a score farm. Such a wave opens with
+  `WAVE 7 · REPLAY` and closes on `ALREADY PAID` rather than pretending it was a
+  fresh win. The first clear of a wave always scores.
 - **The save lives in the browser, not an account.** It is a `localStorage` entry
   beside the options and the career, so it does not follow you to another machine
   and clearing site data takes it with it. A save older than two weeks is ignored
