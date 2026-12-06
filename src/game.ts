@@ -1104,7 +1104,10 @@ export class Game {
    * costs the last few seconds rather than the run.
    */
   persistRun(): void {
-    if (this.mode !== 'playing' || this.interior) return;
+    if (this.mode !== 'playing') return;
+    // Inside a shop the camera is standing in the room, which is not a place the
+    // street knows about: the door you came in by is where a resume belongs.
+    const at = this.interior ? this.shopReturn : { x: this.cam.x, z: this.cam.z, yaw: this.cam.yaw };
     saveRun({
       v: 1,
       loop: this.run,
@@ -1117,9 +1120,9 @@ export class Game {
       health: this.health,
       heat: this.heat,
       paid: this.paidThrough,
-      x: this.cam.x,
-      z: this.cam.z,
-      yaw: this.cam.yaw,
+      x: at.x,
+      z: at.z,
+      yaw: at.yaw,
       hour: this.hour,
       shirt: this.look.shirt,
       pants: this.look.pants,
@@ -1172,6 +1175,9 @@ export class Game {
       // the wave you actually finished.
       recordWave(this.wave, this.score);
     }
+    // Written straight away for the same reason as a purchase: a tab closed in
+    // the two seconds after a clear leaves a save that still says paid.
+    this.persistRun();
     this.sfx.sting();
   }
 
@@ -3088,7 +3094,7 @@ export class Game {
     // The death screen keeps playing after the world has stopped.
     if (this.mode === 'over') this.deathT += dt;
     // A save on a slow timer, so a closed tab costs a few seconds, not the run.
-    if (this.mode === 'playing' && !this.interior) {
+    if (this.mode === 'playing') {
       this.runSaveT += dt;
       if (this.runSaveT >= 3) {
         this.runSaveT = 0;
@@ -3958,6 +3964,7 @@ export class Game {
     this.keys.clear();
     this.bannerT = 0;
     this.sfx.tick();
+    this.persistRun();
   }
 
   /** Back out onto the sidewalk, at the door you came in by. */
@@ -3970,6 +3977,7 @@ export class Game {
     this.cam.pitch = 0;
     this.keys.clear();
     this.sfx.tick();
+    this.persistRun();
   }
 
   /** A shop floor: short strides, walls instead of the sea, no weather. */
@@ -4021,6 +4029,9 @@ export class Game {
       this.bannerT = 1.8;
       this.bannerText = `${gun.name}  BOUGHT`;
       this.sfx.sting();
+      // The counter is where a run changes hands: write it down now rather than
+      // on the next tick, so a tab closed on the shop floor keeps the purchase.
+      this.persistRun();
       return;
     }
 
@@ -4033,6 +4044,7 @@ export class Game {
       this.bannerT = 1.8;
       this.bannerText = `${fit.name}  ON`;
       this.sfx.tick();
+      this.persistRun();
       return;
     }
 
@@ -4045,6 +4057,7 @@ export class Game {
     this.bannerT = 1.8;
     this.bannerText = `${item.label}   +${got} HEALTH`;
     this.sfx.tick();
+    this.persistRun();
   }
 
   /** Turned down at the counter: say why, hold it, and stub the till. */
