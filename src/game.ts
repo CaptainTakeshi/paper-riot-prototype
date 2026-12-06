@@ -2717,6 +2717,35 @@ export class Game {
     if (this.puffs.length > 180) this.puffs.splice(0, this.puffs.length - 180);
   }
 
+  /**
+   * A building is a solid circle in plan, the same one the camera and the cars
+   * meet. An enemy inside it gets set back on the wall, then slid along it
+   * toward the player, which is how a blocked cop ends up walking around the
+   * corner instead of through the shop.
+   */
+  private splitFromWalls(e: Enemy, dt: number): void {
+    for (const b of this.buildings) {
+      const dx = e.x - b.x;
+      const dz = e.z - b.z;
+      const rad = b.w * 0.36 + e.radius * 0.5;
+      const d = Math.hypot(dx, dz);
+      if (d >= rad) continue;
+      if (d < 0.001) {
+        e.x = b.x + rad;
+        continue;
+      }
+      e.x = b.x + (dx / d) * rad;
+      e.z = b.z + (dz / d) * rad;
+      // The tangent that faces you, so the slide goes round rather than back.
+      const tx = -dz / d;
+      const tz = dx / d;
+      const sign = tx * (this.cam.x - e.x) + tz * (this.cam.z - e.z) >= 0 ? 1 : -1;
+      const slide = Math.min(90, e.speed) * dt * sign;
+      e.x += tx * slide;
+      e.z += tz * slide;
+    }
+  }
+
   /** True when no building stands between two points on the street. */
   private clearShot(ox: number, oz: number, px: number, pz: number): boolean {
     const dx = px - ox;
@@ -2970,7 +2999,11 @@ export class Game {
       // Armed cops only fire on what they can see; the rest is for the AI to
       // work out, which is why the flag rides on the enemy.
       if (e.gun) e.los = this.clearShot(e.x, e.z, this.cam.x, this.cam.z);
-      if (!updateEnemy(e, this.cam.x, this.cam.z, dt, this.tick)) continue;
+      const struck = updateEnemy(e, this.cam.x, this.cam.z, dt, this.tick);
+      // Paper people do not walk through walls: the building pushes them out and
+      // they creep along the face of it toward you.
+      this.splitFromWalls(e, dt);
+      if (!struck) continue;
       // A cop with a gun is shooting, not swinging: the range, a hop and a
       // crouch all change whether the round lands.
       if (e.gun && Math.hypot(e.x - this.cam.x, e.z - this.cam.z) > 140) {
