@@ -88,6 +88,7 @@ import {
   drawSign,
   drawStars,
   drawTitle,
+  TITLE_RESUME,
   drawTree,
   drawTuft,
   drawVehicle,
@@ -107,7 +108,17 @@ import {
   drawShopFront,
   pickCard,
 } from './interiors';
-import { CAREER, recordGun, recordRun, recordWave, saveCareer } from './progress';
+import {
+  CAREER,
+  clearRun,
+  loadRun,
+  recordGun,
+  recordRun,
+  recordWave,
+  saveCareer,
+  saveRun,
+  type RunSave,
+} from './progress';
 import { PAGE_NAMES, PAUSE_COUNT, drawOptions, drawPauseMenu, optionPick, optionRows, pausePick } from './menu';
 import { SETTINGS, dayMul, resetSettings, viewMul } from './settings';
 import { PhoneTask, PhoneView, appDef, drawPhone, formatMoney, phonePick } from './phone';
@@ -316,6 +327,8 @@ export class Game {
   private waveState: 'idle' | 'active' | 'clear' = 'idle';
   /** Countdown between a cleared wave and the next one moving in. */
   private waveT = 0;
+  /** Seconds since the run was last written down. */
+  private runSaveT = 0;
 
   /**
    * The camera the frame is drawn from. The live `cam` below is the player rig;
@@ -1015,11 +1028,96 @@ export class Game {
   toTitle(): void {
     this.mode = 'title';
     this.keys.clear();
+    this.resumeOffer = undefined;
   }
 
   /** Leave the title card for the character screen. */
   toCustomize(): void {
     if (this.mode === 'title') this.mode = 'customize';
+  }
+
+  /** The save offered on the title card, read once each time the card opens. */
+  private resumeOffer: RunSave | null | undefined = undefined;
+
+  /** The run a closed tab was standing in, if there is one worth offering. */
+  get resumable(): RunSave | null {
+    if (this.mode !== 'title') return null;
+    if (this.resumeOffer === undefined) this.resumeOffer = loadRun();
+    return this.resumeOffer;
+  }
+
+  /**
+   * The title card's other offer. The street is rebuilt from a fresh start and
+   * then the run's own numbers are put back over it, so nothing half-restored
+   * can survive: the wave you were standing on starts again from its ring.
+   */
+  resumeRun(): void {
+    const s = this.resumable;
+    if (!s) return;
+    this.run = s.loop;
+    this.start(false);
+    this.score = s.score;
+    this.kills = s.kills;
+    this.cash = s.cash;
+    this.health = s.health;
+    this.hour = s.hour;
+    this.cam.x = s.x;
+    this.cam.z = s.z;
+    this.cam.yaw = s.yaw;
+    this.look = { ...this.look, shirt: s.shirt, pants: s.pants };
+    this.loadout = new Loadout();
+    for (const g of s.guns) if (g) this.loadout.add(g);
+    this.loadout.sel = s.sel;
+    this.ammo = this.maxAmmo;
+    this.wave = 0;
+    this.waveTotal = 0;
+    this.waveState = s.loop === 'wave' && s.wave > 0 ? 'clear' : 'idle';
+    this.waveT = this.waveState === 'clear' ? 1.2 : 0;
+    // spawnWave() counts up from here, so the wave on the card is the wave you get.
+    if (this.waveState === 'clear') this.wave = s.wave - 1;
+    this.bannerT = 2.6;
+    this.bannerText = this.waveState === 'clear' ? `WAVE ${s.wave}  ·  BACK IN` : 'BACK ON THE STREET';
+    this.persistRun();
+  }
+
+  /** A click on the title card: the continue plate, or anywhere else is a new run. */
+  titleClick(x: number, y: number): void {
+    const s = this.resumable;
+    const r = TITLE_RESUME;
+    if (s && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+      this.resumeRun();
+      return;
+    }
+    this.toCustomize();
+  }
+
+  /**
+   * Write the run down: the numbers and where you stood, not the street around
+   * them. Called on a timer and again when the tab is hidden, so closing the tab
+   * costs the last few seconds rather than the run.
+   */
+  persistRun(): void {
+    if (this.mode !== 'playing' || this.interior) return;
+    saveRun({
+      v: 1,
+      loop: this.run,
+      // Between waves the next one is the one you were waiting on, not the one
+      // just banked: replaying a cleared wave would pay for it twice.
+      wave: this.waveState === 'active' ? this.wave : this.waveState === 'clear' ? this.wave + 1 : 0,
+      score: this.score,
+      kills: this.kills,
+      cash: this.cash,
+      health: this.health,
+      x: this.cam.x,
+      z: this.cam.z,
+      yaw: this.cam.yaw,
+      hour: this.hour,
+      shirt: this.look.shirt,
+      pants: this.look.pants,
+      guns: [...this.loadout.slots],
+      sel: this.loadout.sel,
+      at: Date.now(),
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -1250,6 +1348,10 @@ export class Game {
 
     // A run that begins is a run, whatever happens to it: the career counts it
     // now rather than at the end, so a tab closed mid-wave still leaves a mark.
+    // The old run save belongs to the run being replaced, so it goes now; the
+    // first tick writes this one down.
+    this.runSaveT = 0;
+    clearRun();
     if (fresh) {
       CAREER.runs += 1;
       saveCareer();
@@ -2915,6 +3017,9 @@ export class Game {
       // Fold the run into the career before anything else touches the state: the
       // death screen reads the best-of from the same record.
       recordRun(this.score, this.kills, this.wavesSurvived());
+      // The run is banked and the next life is a new one: a save left standing
+      // would offer the player a run they have already been paid for.
+      clearRun();
       this.medBill = Math.max(50, Math.min(400, Math.round((this.cash * 0.1) / 10) * 10));
       this.shootHeld = false;
       this.keys.clear();
@@ -2961,6 +3066,14 @@ export class Game {
     this.hintT = Math.max(0, this.hintT - dt);
     // The death screen keeps playing after the world has stopped.
     if (this.mode === 'over') this.deathT += dt;
+    // A save on a slow timer, so a closed tab costs a few seconds, not the run.
+    if (this.mode === 'playing' && !this.interior) {
+      this.runSaveT += dt;
+      if (this.runSaveT >= 3) {
+        this.runSaveT = 0;
+        this.persistRun();
+      }
+    }
     this.updatePhone(dt);
 
     if (this.mapOpen) this.mapMove(dt);
@@ -4889,12 +5002,20 @@ export class Game {
     }
 
     if (this.mode === 'title') {
-      drawTitle(ctx, this.clock, {
-        bestWave: CAREER.bestWave,
-        bestScore: CAREER.bestScore,
-        bodies: CAREER.bodies,
-        guns: CAREER.guns.length,
-      });
+      const offer = this.resumable;
+      drawTitle(
+        ctx,
+        this.clock,
+        {
+          bestWave: CAREER.bestWave,
+          bestScore: CAREER.bestScore,
+          bodies: CAREER.bodies,
+          guns: CAREER.guns.length,
+        },
+        offer
+          ? { wave: offer.wave, open: offer.loop === 'open', score: offer.score, cash: offer.cash }
+          : undefined,
+      );
     }
     if (this.mode === 'customize') {
       const st: CustomizeState = {

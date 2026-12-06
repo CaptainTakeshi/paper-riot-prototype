@@ -904,7 +904,23 @@ export interface TitleCareer {
   guns: number;
 }
 
-export function drawTitle(ctx: CanvasRenderingContext2D, t: number, career?: TitleCareer): void {
+/** The continue plate on the title card, so a click can be aimed at it. */
+export const TITLE_RESUME = { x: VIEW_W / 2 - 210, y: 576, w: 420, h: 52 };
+
+/** The run a closed tab was standing in, offered on the title card. */
+export interface TitleResume {
+  wave: number;
+  open: boolean;
+  score: number;
+  cash: number;
+}
+
+export function drawTitle(
+  ctx: CanvasRenderingContext2D,
+  t: number,
+  career?: TitleCareer,
+  resume?: TitleResume,
+): void {
   ctx.fillStyle = 'rgba(28,22,17,0.42)';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
@@ -930,8 +946,8 @@ export function drawTitle(ctx: CanvasRenderingContext2D, t: number, career?: Tit
     stroke: null,
   });
 
-  // What the last sessions added up to. The run itself is not saved, but the
-  // best of it is, and a blank title card after a good night is a bug.
+  // What the last sessions added up to. A blank title card after a good night is
+  // a bug.
   if (career && career.bodies > 0) {
     paperText(
       ctx,
@@ -942,6 +958,27 @@ export function drawTitle(ctx: CanvasRenderingContext2D, t: number, career?: Tit
       PAL.ink,
       { align: 'center', shadow: 0.2, stroke: null },
     );
+  }
+
+  if (resume) {
+    // A run the tab was closed in: the plate takes the space the prompt used, so
+    // the card offers one thing to press instead of two that fight.
+    paperRect(ctx, TITLE_RESUME.x, TITLE_RESUME.y, TITLE_RESUME.w, TITLE_RESUME.h, PAL.mustard, 803, 1.4, {
+      shadow: 0.32,
+      edge: 1.4,
+    });
+    const label = resume.open ? 'CONTINUE  ·  ON THE STREET' : `CONTINUE  ·  WAVE ${resume.wave}`;
+    paperText(ctx, label, VIEW_W / 2, TITLE_RESUME.y + 35, 24, PAL.black, {
+      align: 'center',
+      shadow: 0,
+      stroke: null,
+    });
+    paperText(ctx, 'CLICK THE PLATE OR PRESS C   ·   ENTER STARTS A NEW RUN', VIEW_W / 2, 654, 14, PAL.paper, {
+      align: 'center',
+      shadow: 0.3,
+      stroke: PAL.ink,
+    });
+    return;
   }
 
   const pulse = 0.55 + Math.sin(t * 3.4) * 0.45;

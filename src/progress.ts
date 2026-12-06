@@ -1,8 +1,11 @@
-// What survives the tab closing. Options already keep themselves; this is the
-// other half of the save file — the numbers a player earns across sessions.
-// The live run is not serialised: a paper street full of cars, weather and
-// cutouts is not worth a fragile snapshot, but a career is four integers and a
-// list of guns, and losing those on every reload felt like a bug.
+// What survives the tab closing. Options already keep themselves; this module
+// keeps the other two halves — the career a player earns across sessions, and
+// the run that was in progress when the tab went away.
+//
+// The run save is deliberately small: the numbers and the place you were, not
+// the street. Cars, weather, bodies and the wave's ring are rebuilt from a fresh
+// start, so a save can never be half True and the game cannot open into a state
+// it did not build itself. Resuming puts you back on the wave you were on.
 
 export interface Career {
   /** Runs begun. */
@@ -73,6 +76,93 @@ export function recordGun(def: string): boolean {
   CAREER.guns.push(def);
   saveCareer();
   return true;
+}
+
+/**
+ * A run in progress. Written every few seconds while the run is live and once
+ * when the tab is hidden, so closing the tab is a pause rather than a wipe.
+ */
+export interface RunSave {
+  v: 1;
+  loop: 'open' | 'wave';
+  /** The wave the run was standing on. 0 in the open street. */
+  wave: number;
+  score: number;
+  kills: number;
+  cash: number;
+  health: number;
+  x: number;
+  z: number;
+  yaw: number;
+  hour: number;
+  shirt: string;
+  pants: string;
+  /** The wheel, as ids, null for an empty spoke. */
+  guns: (string | null)[];
+  sel: number;
+  /** When it was written, so an ancient save can be left alone. */
+  at: number;
+}
+
+const RUN_KEY = 'paper-riot:run';
+
+/** A save older than this is not offered: a month-old run is a different game. */
+const RUN_TTL = 1000 * 60 * 60 * 24 * 14;
+
+export function saveRun(s: RunSave): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(RUN_KEY, JSON.stringify(s));
+  } catch {
+    // Private mode or a full quota: the run plays on without its save.
+  }
+}
+
+export function clearRun(): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.removeItem(RUN_KEY);
+  } catch {
+    // Nothing to clear if storage is not there.
+  }
+}
+
+/** The run to offer on the title card, or null. Never throws on a bad save. */
+export function loadRun(): RunSave | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(RUN_KEY);
+    if (!raw) return null;
+    const o = JSON.parse(raw) as Partial<RunSave>;
+    if (o.v !== 1) return null;
+    if (typeof o.at !== 'number' || Date.now() - o.at > RUN_TTL) return null;
+    if (o.loop !== 'open' && o.loop !== 'wave') return null;
+    const num = (v: unknown, fallback: number): number =>
+      typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+    const guns = Array.isArray(o.guns)
+      ? o.guns.filter((g): g is string => typeof g === 'string').slice(0, 8)
+      : [];
+    return {
+      v: 1,
+      loop: o.loop,
+      wave: Math.max(0, Math.floor(num(o.wave, 0))),
+      score: Math.max(0, Math.floor(num(o.score, 0))),
+      kills: Math.max(0, Math.floor(num(o.kills, 0))),
+      cash: Math.max(0, Math.floor(num(o.cash, 0))),
+      health: Math.max(1, Math.min(100, num(o.health, 100))),
+      x: num(o.x, 0),
+      z: num(o.z, 300),
+      yaw: num(o.yaw, 0),
+      hour: num(o.hour, 17.4),
+      shirt: typeof o.shirt === 'string' ? o.shirt : '#c8493d',
+      pants: typeof o.pants === 'string' ? o.pants : '#3d4e69',
+      guns,
+      sel: Math.max(0, Math.min(7, Math.floor(num(o.sel, 0)))),
+      at: o.at,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /** How many guns the career has found, out of the eight on the wheel. */

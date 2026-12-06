@@ -137,9 +137,9 @@ function press(x: number, y: number, button: number): void {
     return;
   }
   if (game.wheelOpen) return;
-  // The title card only leads to the changing room.
+  // The title card: the continue plate resumes, anywhere else is a new run.
   if (game.mode === 'title') {
-    game.toCustomize();
+    game.titleClick(x, y);
     return;
   }
   if (game.mode === 'customize') {
@@ -275,9 +275,11 @@ window.addEventListener('keydown', (ev) => {
     return;
   }
 
-  // The title card opens the changing room, on any of the usual keys.
+  // The title card opens the changing room, on any of the usual keys. C is the
+  // one that picks up the run a closed tab left behind.
   if (game.mode === 'title') {
-    if (key === 'enter' || key === ' ' || key === 'escape') game.toCustomize();
+    if (key === 'c') game.resumeRun();
+    else if (key === 'enter' || key === ' ' || key === 'escape') game.toCustomize();
     return;
   }
 
@@ -364,6 +366,15 @@ window.addEventListener('keyup', (ev) => {
     return;
   }
   game.keys.delete(key);
+});
+
+// A tab going away is the one moment the run has to be written down: hiding it,
+// closing it, or losing it to a phone switching apps.
+for (const type of ['pagehide', 'beforeunload']) {
+  window.addEventListener(type, () => game.persistRun());
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') game.persistRun();
 });
 
 window.addEventListener('blur', () => {

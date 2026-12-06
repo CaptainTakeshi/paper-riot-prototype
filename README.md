@@ -133,6 +133,12 @@ On a touch screen the same moves are on screen: stick (left) to walk, drag
 (right) to look, and **FIRE · USE · JUMP · RELOAD** on the right with the menu
 row along the top.
 
+Close the tab mid-run and the title card offers **CONTINUE · WAVE 7** where the
+prompt was: click the plate or press `C` to pick the run up, `ENTER` to start a
+fresh one. The career — best wave, best score, bodies dropped, the guns you have
+found — survives regardless, and a finished wave is banked the moment its ring
+empties.
+
 The opening reel plays once per tab. Click for sound, any key skips it. You can
 replay it from the pause menu.
 
@@ -142,14 +148,28 @@ replay it from the pause menu.
 
 This is a prototype, so:
 
-- **The live run is not saved.** Close the tab mid-wave and that run is gone.
-  What does survive is the career — best wave, best score, bodies dropped and the
-  guns you have found — kept in `localStorage` next to the options and written on
-  the title card and the death screen. A finished wave is banked the moment the
-  ring empties, so the wave you actually cleared is never lost.
+- **A resumed wave starts over.** The run is written down every few seconds and
+  again the moment the tab is hidden: wave, score, kills, cash, health, where you
+  were standing, the shirt on your back, the wheel in your hands. What is not
+  written down is the fight — come back to wave seven and its ring fills from the
+  top. Cars, weather, bodies and bullet holes are rebuilt too. The consequence is
+  worth naming rather than hiding: quit mid-replay and clear the same wave twice
+  and it pays its clear bonus twice.
+- **The save lives in the browser, not an account.** It is a `localStorage` entry
+  beside the options and the career, so it does not follow you to another machine
+  and clearing site data takes it with it. A save older than two weeks is ignored
+  instead of resurrected.
+- **Dying ends the run and takes its save with it.** The career is banked at the
+  moment of death, and the respawn after it is a new life, not a resume — a save
+  left standing would hand back a run you have already been paid for.
 - No multiplayer, no accounts, nothing online. It is one HTML file with no server
   behind it; that is the design, not an oversight.
-- **Balance is set against a table, not a mood.** Every gun's damage, magazine and
+
+## By design (and why)
+
+These read like bugs and are not:
+
+- **Balance is a table, not a mood.** Every gun's damage, magazine and
   rate come from the same two anchors — hits to drop a walker (60 hp) and hits to
   drop a bruiser (150 hp) — so a gun's tier is readable before you fire it:
 
@@ -175,10 +195,11 @@ This is a prototype, so:
 - **A wave walks in on open paper.** Ring spawns test dry ground and clear walls
   and widen the ring instead of dropping a body inside a shopfront, so wave mode
   cannot hand you a ring you have no way to reach.
-- Sound starts on your first real gesture — a click, a key or a tap, wherever it
-  lands — because browsers will not start an audio context before one.
-- Pointer lock is refused inside an iframe or a preview pane. The game says so on
-  the first run; drag-to-look carries it from there.
+- **Sound waits for a gesture.** It starts on your first real one — a click, a
+  key or a tap, wherever it lands — because browsers will not start an audio
+  context before one.
+- **Pointer lock is refused inside an iframe or a preview pane.** The game says so
+  on the first run; drag-to-look carries it from there.
 
 If something breaks, it's a prototype. That's the deal.
 
