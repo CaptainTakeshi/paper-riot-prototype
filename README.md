@@ -127,6 +127,27 @@ That writes:
 The packer is `scripts/build-standalone.mjs`: it inlines the bundle and turns the
 character sheet into a data URL.
 
+### Shipping a drop
+
+```bash
+bun run ship                  # next patch: v0.1.0 -> v0.1.1
+bun run ship --minor          # next minor
+bun run ship --major          # next major
+bun run ship --version 0.3.0  # exact version
+bun run ship --dry-run        # build, print the plan, change nothing
+bun run ship --draft          # file the release as a draft
+```
+
+One command builds the site and the single file, bumps `package.json`, points the
+README download line at the new tag, commits, tags, pushes, creates the release
+and uploads `release/paper-riot.html` to it.
+
+It needs GitHub credentials: `GITHUB_TOKEN` if set, otherwise the credential git
+already uses for `github.com` (the one `git push` needs) — read through
+`git credential fill`, never printed. Run it from `main` with a clean tree. If
+the API step fails after the push, run the same command again: it finds the
+existing tag and only retries the release and the upload.
+
 ### How the published copy works
 
 `.github/workflows/deploy-pages.yml` builds the site and the single file on every

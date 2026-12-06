@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 5176",
     "standalone": "bun scripts/build-standalone.mjs",
-    "release": "bun run build && bun run standalone"
+    "release": "bun run build && bun run standalone",
+    "ship": "bun scripts/release.mjs"
   },
   "devDependencies": {
     "typescript": "^5.6.3",
