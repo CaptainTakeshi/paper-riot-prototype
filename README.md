@@ -49,8 +49,11 @@ it's a lot nicer with it. Chrome, Edge or Firefox.
   - `OPEN STREET` — a 6000-unit sheet of fake Florida, nine districts, traffic
     that stops at signals, pedestrians, cops, boats, weather, a day cycle.
   - `WAVE RIOT` — arena mode. Clear a wave, the next one moves in.
-- **Guns** — tape pistol, swamp SMG, gator breacher, palmetto AR. Weapon wheel on
-  `TAB`, reload on `R`, bullet holes and blood stay where you put them.
+- **Guns** — eight of them, earned rather than given: you start with the tape
+  pistol, and the swamp SMG, gator breacher, palmetto AR, saltwater six, pocket
+  buzz, bayou lever and double trouble come off the paper people who drop them.
+  Weapon wheel on `TAB`, reload on `R`, bullet holes and blood stay where you
+  put them.
 - **Getting around** — walk, sprint, crouch, swim, drive sedans/pickups/vans,
   take a boat out.
 - **A phone** (`P`) — apps, jobs, a map, bail bonds when the cops get interested.
