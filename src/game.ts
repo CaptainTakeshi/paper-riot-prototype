@@ -3873,33 +3873,15 @@ export class Game {
     if (!iv) return;
     const def = SHOPS[iv.kind];
     const item = iv.hot >= 0 ? def.items[iv.hot] : null;
-    if (!item) {
-      this.bannerT = 1.5;
-      this.bannerText = 'LOOK AT WHAT YOU WANT FIRST';
-      this.sfx.tick();
-      return;
-    }
+    if (!item) return this.refuse('LOOK AT WHAT YOU WANT FIRST', 1.5);
     if (this.cash < item.price) {
-      this.bannerT = 1.6;
-      this.bannerText = `NOT ENOUGH  -$${item.price - this.cash} SHORT`;
-      this.sfx.tick();
-      return;
+      return this.refuse(`NOT ENOUGH  -$${item.price - this.cash} SHORT`, 1.6);
     }
 
     if (iv.kind === 'guns') {
       const gun = ITEMS[item.def];
-      if (this.loadout.has(item.def)) {
-        this.bannerT = 1.8;
-        this.bannerText = `ALREADY CARRYING THE ${gun.name}`;
-        this.sfx.tick();
-        return;
-      }
-      if (!this.loadout.add(item.def)) {
-        this.bannerT = 1.8;
-        this.bannerText = 'NO ROOM ON THE WHEEL';
-        this.sfx.tick();
-        return;
-      }
+      if (this.loadout.has(item.def)) return this.refuse(`ALREADY CARRYING THE ${gun.name}`, 1.8);
+      if (!this.loadout.add(item.def)) return this.refuse('NO ROOM ON THE WHEEL', 1.8);
       recordGun(item.def);
       this.pay(item.price);
       this.bannerT = 1.8;
@@ -3921,18 +3903,20 @@ export class Game {
     }
 
     // Food is the only thing between waves that gives health back.
-    if (this.health >= 99.5) {
-      this.bannerT = 1.6;
-      this.bannerText = 'YOU ARE NOT HUNGRY';
-      this.sfx.tick();
-      return;
-    }
+    if (this.health >= 99.5) return this.refuse('YOU ARE NOT HUNGRY', 1.6);
     const before = this.health;
     this.health = Math.min(100, this.health + (item.heal ?? 0));
     const got = Math.round(this.health - before);
     this.pay(item.price);
     this.bannerT = 1.8;
     this.bannerText = `${item.label}   +${got} HEALTH`;
+    this.sfx.tick();
+  }
+
+  /** Turned down at the counter: say why, hold it, and stub the till. */
+  private refuse(text: string, hold: number): void {
+    this.bannerT = hold;
+    this.bannerText = text;
     this.sfx.tick();
   }
 
