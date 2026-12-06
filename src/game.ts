@@ -970,7 +970,11 @@ export class Game {
     this.waveState = 'clear';
     this.waveT = 2.8;
     this.bannerT = 2.4;
-    this.bannerText = `WAVE ${this.wave} CLEARED`;
+    // A breather between waves. Nothing else in the run gives health back, and
+    // without it wave five is just a countdown to the med bill.
+    const heal = Math.max(0, Math.min(20, 100 - this.health));
+    this.health += heal;
+    this.bannerText = heal > 0 ? `WAVE ${this.wave} CLEARED  +${heal}` : `WAVE ${this.wave} CLEARED`;
     this.score += 60 * this.wave;
     this.cash += 40 * this.wave;
     this.sfx.sting();
