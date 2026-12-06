@@ -555,6 +555,14 @@ export class Game {
   /** The garage you walked into, and the car it keeps, while you are inside it. */
   private garageBuilding: Building | null = null;
   private garageModel: GarageModel | null = null;
+  /** False while this garage's car is out on the street instead of on the slab. */
+  private garageStocked = true;
+  /**
+   * The car each garage has out in the world, by building seed. It stays here
+   * until that car is wrecked, which is the only thing that puts another one on
+   * the slab — otherwise a garage is a free car tap.
+   */
+  private garageCars = new Map<number, Vehicle>();
 
   swayX = 0;
   swayY = 0;
@@ -1287,6 +1295,9 @@ export class Game {
    * new run.
    */
   start(fresh = true): void {
+    // A fresh run is a fresh street: garages restock. A respawn is the same
+    // street, so a car left out there is still out there.
+    if (fresh) this.garageCars.clear();
     this.mode = 'playing';
     this.loadout = new Loadout();
     this.wheelOpen = false;
@@ -4010,6 +4021,7 @@ export class Game {
     this.shopReturn = { x: this.cam.x, z: this.cam.z, yaw: this.cam.yaw };
     this.garageBuilding = b.shop === 'garage' ? b : null;
     this.garageModel = b.shop === 'garage' ? garageModelFor(b.seed) : null;
+    this.garageStocked = b.shop === 'garage' ? this.garageHasCar(b) : false;
     this.interior = { kind: b.shop, seed: b.seed, fade: 0, hot: -1 };
     this.cam.x = ENTRY.x;
     this.cam.z = ENTRY.z;
@@ -4084,8 +4096,11 @@ export class Game {
    */
   garageOutSpot(b: Building): { x: number; z: number } | null {
     const door = doorOf(b);
-    for (const dist of [70, 110, 160, 220, 300, 400, 520]) {
-      for (const off of [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6]) {
+    // Close to the door, on the apron: a car that has just been backed out of a
+    // garage should not turn up across the street. Past the last ring there is
+    // no room out front, and the answer is no.
+    for (const dist of [70, 100, 140, 180]) {
+      for (const off of [0, 0.3, -0.3, 0.6, -0.6]) {
         const a = b.face + off;
         const x = door.x + Math.sin(a) * dist;
         const z = door.z + Math.cos(a) * dist;
@@ -4105,16 +4120,30 @@ export class Game {
    * loaded in between. It comes out nose-first because that is the way the door
    * faces; the handbrake and the gears are yours from there.
    */
+  /** Is this garage's car on its slab, or already out on the street? */
+  garageHasCar(b: Building): boolean {
+    const out = this.garageCars.get(b.seed);
+    if (!out) return true;
+    // A wreck is the one thing that puts a fresh car on the slab.
+    if (out.wrecked) {
+      this.garageCars.delete(b.seed);
+      return true;
+    }
+    return false;
+  }
+
   takeGarageCar(): void {
     const b = this.garageBuilding;
     const model = this.garageModel;
     if (!b || !model) return;
+    if (!this.garageHasCar(b)) return this.refuse('SHE IS ALREADY OUT ON THE STREET', 2.2);
     const spot = this.garageOutSpot(b);
     // Nowhere to put it is better than a car folded into a wall or floating in
     // the bay: stay in the room and say why.
     if (!spot) return this.refuse('NOWHERE TO PUT IT OUT FRONT', 2.2);
     const v = makeGarageCar(model, spot.x, spot.z, b.face, b.seed + this.tick);
     this.vehicles.push(v);
+    this.garageCars.set(b.seed, v);
     this.leaveInterior();
     this.enterVehicle(v);
     this.bannerT = 2.4;
@@ -4197,6 +4226,9 @@ export class Game {
     const iv = this.interior;
     if (!iv) return;
     const def = SHOPS[iv.kind];
+    // The slab reads live: if that car gets wrecked while the door is open, the
+    // replacement is already standing there.
+    if (iv.kind === 'garage' && this.garageBuilding) this.garageStocked = this.garageHasCar(this.garageBuilding);
 
     ctx.save();
     ctx.translate(0, pitchPx(this.shotCam));
@@ -4206,7 +4238,7 @@ export class Game {
       hot: iv.hot,
       tick: this.clock,
       fade: iv.fade,
-      car: this.garageModel ?? undefined,
+      car: this.garageStocked ? (this.garageModel ?? undefined) : undefined,
     });
     ctx.restore();
 
@@ -4232,7 +4264,9 @@ export class Game {
     const item = iv.hot >= 0 ? def.items[iv.hot] : null;
     const hint =
       iv.kind === 'garage'
-        ? `TAKE THE  ${GARAGE_MODELS[this.garageModel ?? 'hotrod'].name}`
+        ? this.garageStocked
+          ? `TAKE THE  ${GARAGE_MODELS[this.garageModel ?? 'hotrod'].name}`
+          : `${GARAGE_MODELS[this.garageModel ?? 'hotrod'].name}  ·  OUT ON THE STREET`
         : item
           ? `BUY  ${item.label}   $${item.price}`
           : 'WALK UP TO THE COUNTER';

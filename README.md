@@ -105,8 +105,13 @@ ways to hold it.
   Walk in through the service door, walk up to the car, `E`: the room closes and
   you are already sitting in it on the pavement outside — same frame, same
   street, no loading in between. It comes out on the nearest clear spot it can
-  find, off the pavement, on dry paper and clear of walls and other cars, so a
-  garage hemmed in by the block next door cannot drop you into it. Inside is the same kind of set as the shops: oil on the
+  find close to the door, on dry paper and clear of walls and other cars, so a
+  garage hemmed in by the block next door cannot drop you into it.
+
+  **One car to a garage.** The slab is the garage's only car: take it and the
+  slab is empty until that car is wrecked, so a garage is not a free car tap.
+  Wreck it anywhere and a fresh one is waiting when you next walk in. A fresh
+  run (or a page reload) restocks every garage. Inside is the same kind of set as the shops: oil on the
   concrete, tyres up the wall, a bench, a mechanic, hazard paint, and the car up
   on the slab. The *Gator Roadster* and the *Sheet Metal Nine* pull harder, turn
   tighter and stop shorter than a street sedan — they are for leaving traffic

@@ -575,17 +575,29 @@ function drawGarage(ctx: CanvasRenderingContext2D, cam: Cam, v: InteriorView, si
     paperRect(ctx, -116, -12, 232, 6, '#8e8b82', v.seed + 502, 0.5, { shadow: 0.1, stroke: null });
     ctx.restore();
   }
-  const model = v.car ?? 'hotrod';
-  stand(ctx, cam, GARAGE_SPOT.x, GARAGE_SPOT.z + 8, 1, (c) => {
-    drawVehicle(c, GARAGE_MODELS[model].color, model, v.seed + 3, 'side', false, 0, v.tick);
-  });
-
-  // The lamp over the slab, pooling on the paint.
-  if (slab) {
-    paperEllipse(ctx, slab.x, slab.y - 12 * slab.s, 150 * slab.s, 42 * slab.s, 'rgba(255,246,214,0.13)', v.seed + 511, 1.2, 14, {
-      shadow: 0,
-      stroke: null,
+  const model = v.car;
+  if (model) {
+    stand(ctx, cam, GARAGE_SPOT.x, GARAGE_SPOT.z + 8, 1, (c) => {
+      drawVehicle(c, GARAGE_MODELS[model].color, model, v.seed + 3, 'side', false, 0, v.tick);
     });
+    // The lamp over the slab, pooling on the paint.
+    if (slab) {
+      paperEllipse(ctx, slab.x, slab.y - 12 * slab.s, 150 * slab.s, 42 * slab.s, 'rgba(255,246,214,0.13)', v.seed + 511, 1.2, 14, {
+        shadow: 0,
+        stroke: null,
+      });
+    }
+  } else if (slab) {
+    // The slab is empty: that car is out on the street. A drip tray and two
+    // tyre marks say a car lives here, so the room never lies about it.
+    ctx.save();
+    ctx.translate(slab.x, slab.y);
+    ctx.scale(slab.s, slab.s);
+    paperRect(ctx, -84, -16, 168, 14, '#5a564d', v.seed + 520, 0.7, { shadow: 0.18, edge: 1.2 });
+    paperRect(ctx, -74, -20, 148, 5, '#6e6b64', v.seed + 521, 0.4, { shadow: 0.08, stroke: null });
+    paperEllipse(ctx, -30, -12, 26, 5, 'rgba(46,39,32,0.28)', v.seed + 522, 0.8, 10, { shadow: 0, stroke: null });
+    paperEllipse(ctx, 34, -12, 18, 4, 'rgba(46,39,32,0.22)', v.seed + 523, 0.8, 10, { shadow: 0, stroke: null });
+    ctx.restore();
   }
 }
 
