@@ -98,6 +98,12 @@ export interface RunSave {
    * fills its ring again, so this is what stops the replay paying twice.
    */
   paid: number;
+  /**
+   * How many bodies of the wave being stood in have already been paid for. A
+   * wave picked up half-cleared puts the same ring back, so this is what stops
+   * the second visit paying for the same kills.
+   */
+  scored: number;
   x: number;
   z: number;
   yaw: number;
@@ -153,6 +159,7 @@ export function loadRun(): RunSave | null {
     // Saves written before this field existed were mid-wave by construction, so
     // every wave below the one being stood on has already been paid for.
     const paid = Math.max(0, Math.floor(num(o.paid, Math.max(0, wave - 1))));
+    const scored = Math.max(0, Math.min(999, Math.floor(num(o.scored, 0))));
     return {
       v: 1,
       loop: o.loop,
@@ -163,6 +170,7 @@ export function loadRun(): RunSave | null {
       health: Math.max(1, Math.min(100, num(o.health, 100))),
       heat: Math.max(0, Math.min(5, Math.floor(num(o.heat, 0)))),
       paid,
+      scored,
       x: num(o.x, 0),
       z: num(o.z, 300),
       yaw: num(o.yaw, 0),

@@ -334,6 +334,11 @@ export class Game {
    * a full ring, so without this the clear bonus could be farmed by quitting.
    */
   private paidThrough = 0;
+  /** Bodies of the current wave whose points are already banked. */
+  private paidKills = 0;
+  /** Bodies dropped since this wave last rolled in, which is the ordinal the
+   *  replay is checked against. */
+  private waveKills = 0;
 
   /**
    * The camera the frame is drawn from. The live `cam` below is the player rig;
@@ -1067,6 +1072,7 @@ export class Game {
     this.health = s.health;
     this.heat = s.heat;
     this.paidThrough = s.paid;
+    this.paidKills = s.scored;
     this.hour = s.hour;
     this.cam.x = s.x;
     this.cam.z = s.z;
@@ -1120,6 +1126,7 @@ export class Game {
       health: this.health,
       heat: this.heat,
       paid: this.paidThrough,
+      scored: this.paidKills,
       x: at.x,
       z: at.z,
       yaw: at.yaw,
@@ -1161,6 +1168,8 @@ export class Game {
     // be worth more than playing.
     const first = this.wave > this.paidThrough;
     if (first) this.paidThrough = this.wave;
+    // The wave is banked whole: the next one starts with no bodies paid for.
+    this.paidKills = 0;
     const heal = first ? Math.round(Math.max(0, Math.min(20, 100 - this.health))) : 0;
     this.health = Math.min(100, this.health + heal);
     this.bannerText = !first
@@ -1208,6 +1217,8 @@ export class Game {
   private spawnWave(): void {
     this.wave += 1;
     this.waveState = 'active';
+    // Ords restart for every attempt, while the bodies already paid for stand.
+    this.waveKills = 0;
     const n = 2 + this.wave;
     let placed = 0;
     for (let i = 0; i < n; i++) {
@@ -1357,6 +1368,8 @@ export class Game {
     this.wave = 0;
     this.waveTotal = 0;
     this.paidThrough = 0;
+    this.paidKills = 0;
+    this.waveKills = 0;
     if (this.run === 'wave') {
       this.waveState = 'clear';
       this.waveT = 1.2;
@@ -2880,13 +2893,24 @@ export class Game {
     const i = this.enemies.indexOf(e);
     if (i >= 0) this.enemies.splice(i, 1);
     this.kills += 1;
-    // A replayed wave scores nothing at all — not the clear bonus, not the
-    // bodies. Otherwise quitting and resuming a high wave is a score farm, and
-    // the ladder stops meaning anything.
-    const worth = this.replaying() ? 0 : e.kind === 'cop' ? 250 : e.kind === 'civilian' ? 50 : 100;
-    this.score += worth;
+    this.waveKills += 1;
+    // A body pays once. A replayed wave pays nothing at all, and a wave picked
+    // up half-cleared puts the same ring back with the same bodies in it: the
+    // first `paidKills` of them were paid for on the first visit, so they score
+    // nothing and drop nothing. Quitting and resuming is not a way to be paid
+    // twice for the same corpses.
+    const replay = this.replaying();
+    // Only a wave has ordinals to run out; the open street always pays.
+    const waved = this.run === 'wave' && this.wave > 0;
+    const owed = !replay && waved && this.waveKills <= this.paidKills;
+    if (!replay && !owed) {
+      this.score += e.kind === 'cop' ? 250 : e.kind === 'civilian' ? 50 : 100;
+      if (waved) this.paidKills = Math.max(this.paidKills, this.waveKills);
+      this.dropGear(e);
+    }
+    // The law still takes an interest in a replay: heat is a consequence, not a
+    // payout, and a wanted man is a man who has to fight harder.
     if (e.kind === 'cop' || e.kind === 'civilian') this.raiseHeat(1);
-    this.dropGear(e);
   }
 
   /**
