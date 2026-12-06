@@ -64,24 +64,29 @@ export function mapUnproject(cam: MapCam, sx: number, sy: number): { x: number; 
 export const MAP_OPEN_ZOOM = 2;
 
 /**
- * How close the map opens on a player at a given spot: far enough in that the
- * clamp is able to put them in the middle of the sheet. Someone standing at the
- * edge of the world needs the closest view the map has.
+ * How far the camera may sit from the middle of the world at a given zoom: none
+ * at the full zoom-out, where the sheet has to cover the whole state, growing to
+ * the edge of the world at the closest zoom so a player on the coast can still
+ * be put in the middle. Past the coast there is only paper sea.
+ */
+export function mapReach(zoom: number): number {
+  return (WORLD * (zoom - MAP_ZOOM_MIN)) / (MAP_ZOOM_MAX - MAP_ZOOM_MIN);
+}
+
+/**
+ * How close the map opens on a player at a given spot: the zoom whose reach
+ * holds them in the middle, which is the line above read the other way.
  */
 export function mapOpenZoom(x: number, z: number): number {
   const far = Math.max(Math.abs(x), Math.abs(z));
-  if (far >= WORLD) return MAP_ZOOM_MAX;
-  return Math.min(MAP_ZOOM_MAX, Math.max(MAP_OPEN_ZOOM, WORLD / (WORLD - far)));
+  const zoom = MAP_ZOOM_MIN + (far * (MAP_ZOOM_MAX - MAP_ZOOM_MIN)) / WORLD;
+  return Math.min(MAP_ZOOM_MAX, Math.max(MAP_OPEN_ZOOM, zoom));
 }
 
 /** Keep the camera inside the state, and the zoom inside its range. */
 export function mapClamp(cam: MapCam): void {
   cam.zoom = Math.max(MAP_ZOOM_MIN, Math.min(MAP_ZOOM_MAX, cam.zoom));
-  // The sheet has to cover the state when pulled all the way back, which is the
-  // reach the old clamp always used. Zoomed in it may travel further out, up to
-  // the edge of the world, so the map can sit on a player at the coast instead
-  // of leaving them off to one side. Past the coast there is only paper sea.
-  const reach = (WORLD * (1 - 1 / cam.zoom)) / (1 - 1 / MAP_ZOOM_MAX);
+  const reach = mapReach(cam.zoom);
   cam.x = Math.max(-reach, Math.min(reach, cam.x));
   cam.z = Math.max(-reach, Math.min(reach, cam.z));
 }
