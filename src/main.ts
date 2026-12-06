@@ -164,6 +164,9 @@ window.addEventListener('mousemove', (ev) => {
 
 document.addEventListener('pointerlockchange', () => {
   game.pointerLocked = document.pointerLockElement === canvas;
+  // The page's download link can't be clicked with the mouse captured, so it
+  // fades out for the run and returns the moment the pointer is let go.
+  document.body.classList.toggle('locked', game.pointerLocked);
 });
 
 canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());

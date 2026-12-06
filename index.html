@@ -27,10 +27,65 @@
         background: #8fc4e0;
         touch-action: none;
       }
+      /* Download: the only chrome on the page, cut from the same paper as the
+         game. It steps aside while the pointer is captured — a locked mouse
+         can't reach it, and it would sit on the HUD clock. */
+      #download {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        z-index: 5;
+        display: block;
+        padding: 12px 20px 11px;
+        background: #faf6ec;
+        color: #2b2724;
+        text-decoration: none;
+        text-align: center;
+        border: 3px solid #2b2724;
+        box-shadow: 5px 6px 0 rgba(43, 39, 36, 0.42);
+        transform: rotate(-1.4deg);
+        line-height: 1.1;
+        transition: transform 90ms ease, box-shadow 90ms ease, background 90ms ease,
+          opacity 160ms ease;
+      }
+      #download b {
+        display: block;
+        font-size: 16px;
+        letter-spacing: 0.4px;
+      }
+      #download span {
+        display: block;
+        margin-top: 3px;
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 11px;
+        font-weight: normal;
+        letter-spacing: 0.2px;
+        color: #7d7264;
+      }
+      #download:hover {
+        background: #e3b23c;
+        transform: rotate(0.4deg) translateY(-1px);
+        box-shadow: 6px 8px 0 rgba(43, 39, 36, 0.48);
+      }
+      #download:hover span {
+        color: #4a4238;
+      }
+      #download:active {
+        transform: translateY(2px);
+        box-shadow: 2px 2px 0 rgba(43, 39, 36, 0.45);
+      }
+      body.locked #download {
+        opacity: 0;
+        pointer-events: none;
+      }
     </style>
   </head>
   <body>
     <canvas id="game"></canvas>
+    <a id="download" href="paper-riot.html" download="paper-riot.html">
+      <b>DOWNLOAD THE GAME</b>
+      <span>one file &middot; 1.2&nbsp;MB &middot; plays offline</span>
+    </a>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

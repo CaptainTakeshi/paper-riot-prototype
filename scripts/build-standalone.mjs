@@ -32,7 +32,12 @@ if (code.includes('</script')) throw new Error('build contains </script and cann
 const tag = new RegExp(`<script[^>]*src="[^"]*${scriptName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*></script>`);
 if (!tag.test(html)) throw new Error(`could not find the built script tag for ${scriptName}`);
 
-const out = html.replace(tag, `<script type="module">\n${code}\n</script>`);
+const inlined = html.replace(tag, `<script type="module">\n${code}\n</script>`);
+
+// The page's download link points at a sibling file that a single downloaded
+// file does not have, so it comes out of the offline build.
+const out = inlined.replace(/<a id="download"[\s\S]*?<\/a>\s*/, '');
+if (out === inlined) throw new Error('download link not found to strip');
 
 const releaseDir = join(root, 'release');
 mkdirSync(releaseDir, { recursive: true });

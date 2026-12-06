@@ -27,6 +27,10 @@ and open it. About 1.2 MB, no install, no server, no internet. Everything —
 code, art, the character sheet — is inside that one file. Same file the site
 serves at `/paper-riot.html`.
 
+The game page has a **DOWNLOAD THE GAME** button in the top-right corner that
+grabs that exact file. It fades away once the mouse is captured and comes back
+when you let go, so it doesn't sit on the HUD.
+
 **From source** (see [Run it yourself](#run-it-yourself)).
 
 Desktop with a mouse, please. It runs without pointer lock (drag to look) but
@@ -130,6 +134,16 @@ workflow.
 
 This repo is deliberately standalone. It shares the look and the timing with the
 engine I'm building, but it is not part of that repo and never gets pushed there.
+
+---
+
+## Licence
+
+MIT — see [LICENSE](LICENSE). Take it, fork it, pull it apart, ship pieces of
+it, build something on it. Just keep the copyright notice.
+
+The one exception is the character sheet in `public/characters/female.png`:
+that isn't mine to license and isn't covered — swap it for your own.
 
 ---
 
