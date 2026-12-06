@@ -22,7 +22,7 @@ obviously. It was never going to be anything else.
 ### ▶ https://captaintakeshi.github.io/paper-riot-prototype/
 
 **Offline, one file:** download
-[`paper-riot.html` (v0.3.2)](https://github.com/CaptainTakeshi/paper-riot-prototype/releases/download/v0.3.2/paper-riot.html)
+[`paper-riot.html` (v0.3.3)](https://github.com/CaptainTakeshi/paper-riot-prototype/releases/download/v0.3.3/paper-riot.html)
 and open it. That's the release asset, pinned to the tag — the
 [releases page](https://github.com/CaptainTakeshi/paper-riot-prototype/releases)
 has it too. About 1.2 MB, no install, no server, no internet. Everything —
