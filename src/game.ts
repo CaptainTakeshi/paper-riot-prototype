@@ -2677,9 +2677,10 @@ export class Game {
   private copShoot(e: Enemy): void {
     const gun = e.gun ?? 'revolver';
     const rifle = gun === 'rifle';
-    // A wall between the two of you takes the shot: no round, no noise, and back
-    // to closing the gap instead of standing in the open aiming at bricks.
-    if (!this.clearShot(e.x, e.z, this.cam.x, this.cam.z)) {
+    // The frame's sight pass already answered this for every armed cop, a step
+    // before this runs. A wall between the two of you takes the shot: no round,
+    // no noise, and back to closing the gap instead of aiming at bricks.
+    if (!e.los) {
       e.state = 'chase';
       e.timer = 0;
       return;
