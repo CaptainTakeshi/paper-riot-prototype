@@ -164,9 +164,10 @@ function buildUzi(ctx: CanvasRenderingContext2D, s: Steel): Shape {
   block(ctx, s, -94, -88, 142, 48, 440);
   paperRect(ctx, -162, -76, 74, 17, s.dark, 441, 0.7, { shadow: 0.22, edge: 1 });
   paperRect(ctx, -170, -82, 12, 28, s.dark, 442, 0.5, { shadow: 0.16, edge: 1 });
-  // magazine doubling as the grip
-  paperRect(ctx, 4, -42, 46, 152, s.dark, 443, 0.8, { shadow: 0.26, edge: 1.2 });
-  paperRect(ctx, 10, -34, 34, 136, shade(s.dark, 0.12), 444, 0.6, {
+  // Magazine doubling as the grip. It is kept a shade lighter than the receiver
+  // so the black glove wrapped round it still reads as a hand.
+  paperRect(ctx, 4, -42, 46, 152, shade(s.dark, 0.4), 443, 0.8, { shadow: 0.26, edge: 1.2 });
+  paperRect(ctx, 10, -34, 34, 136, shade(s.dark, 0.18), 444, 0.6, {
     shadow: 0,
     stroke: null,
   });
@@ -398,31 +399,33 @@ export function drawGun(ctx: CanvasRenderingContext2D, g: GunState): void {
   const s = steels(g.tone);
   const build = BUILDERS[g.kind] ?? buildPistol;
 
+  // Parked high enough that the grip and the hand on it clear the bottom edge,
+  // even for the guns that hang a magazine under them.
   const ax = VIEW_W * 0.78 + g.swayX;
-  const ay = VIEW_H * 0.9 + g.swayY + g.bob;
+  const ay = VIEW_H * 0.86 + g.swayY + g.bob;
 
   // Sleeves first, in screen space: the arms enter from the bottom right corner
   // the way they do in any first-person view. A long gun gets a second arm on
   // the handguard; a pistol is a one-handed grip, so it gets one.
   const twoHanded = ['smg', 'shotgun', 'double', 'rifle', 'lever'].includes(g.kind);
   ctx.save();
-  ctx.translate(ax + 26, ay - 34);
-  ctx.rotate(-0.62);
-  paperRect(ctx, -46, 0, 104, 580, shade(g.shirt, -0.06), 330, 1.6, { shadow: 0.24 });
+  ctx.translate(ax + 30, ay + 34);
+  ctx.rotate(-0.5);
+  paperRect(ctx, -54, 0, 118, 520, shade(g.shirt, -0.06), 330, 1.6, { shadow: 0.24 });
   if (twoHanded) {
-    ctx.translate(-150, -60);
-    ctx.rotate(0.16);
-    paperRect(ctx, -40, 0, 92, 560, shade(g.shirt, -0.2), 331, 1.6, { shadow: 0.2 });
+    paperRect(ctx, -244, 10, 104, 500, shade(g.shirt, -0.22), 331, 1.6, { shadow: 0.2 });
   }
   ctx.restore();
 
   ctx.save();
   ctx.translate(ax, ay);
   ctx.rotate(0.42 + g.recoil * 0.1);
-  ctx.scale(0.88, 0.88);
+  ctx.scale(0.85, 0.85);
   // Recoil drives the gun back along its own barrel, toward the shoulder.
   ctx.translate(g.recoil * 16, 0);
-  if (g.reload > 0) ctx.translate(0, Math.sin(g.reload * Math.PI) * 160);
+  // The reload dip takes the gun down out of the way, not off the bottom of the
+  // screen, so the magazine you are swapping stays visible.
+  if (g.reload > 0) ctx.translate(0, Math.sin(g.reload * Math.PI) * 96);
 
   const shape = build(ctx, s);
   hand(ctx, 30, 30, 350, true);
