@@ -927,7 +927,9 @@ export class Game {
       const r = 520 + Math.random() * 220;
       x = Math.max(-WORLD + 60, Math.min(WORLD - 60, this.cam.x + Math.cos(a) * r));
       z = Math.max(-WORLD + 60, Math.min(WORLD - 60, this.cam.z + Math.sin(a) * r));
-      if (!waterAt(x, z)) break;
+      // Dry and clear of walls: a cop spawned inside a shop gets snapped out of
+      // it the moment the collision runs, which reads as a pop.
+      if (!this.blocked(x, z, 40)) break;
     }
     const cop = makeEnemy('cop', x, z);
     // The hardware climbs with the heat, and the drop follows the same ladder, so
@@ -972,8 +974,11 @@ export class Game {
     this.bannerT = 2.4;
     // A breather between waves. Nothing else in the run gives health back, and
     // without it wave five is just a countdown to the med bill.
-    const heal = Math.max(0, Math.min(20, 100 - this.health));
-    this.health += heal;
+    // Rounded, because crouching takes fractional damage and the banner would
+    // otherwise read out a float. The clamp after it keeps a rounded-up heal
+    // from pushing health past 100.
+    const heal = Math.round(Math.max(0, Math.min(20, 100 - this.health)));
+    this.health = Math.min(100, this.health + heal);
     this.bannerText = heal > 0 ? `WAVE ${this.wave} CLEARED  +${heal}` : `WAVE ${this.wave} CLEARED`;
     this.score += 60 * this.wave;
     this.cash += 40 * this.wave;
