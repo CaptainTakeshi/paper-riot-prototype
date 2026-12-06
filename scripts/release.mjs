@@ -91,9 +91,22 @@ function bump(from, kind) {
 }
 
 const kind = argv.includes('--major') ? 'major' : argv.includes('--minor') ? 'minor' : 'patch';
-const next = wanted ?? bump(current, kind);
+
+// A run that dies between the release commit and the tag leaves a commit called
+// "Release vX" with nothing pointing at it. Pick that up instead of bumping again.
+const headSubject = tryGit('log', '-1', '--pretty=%s');
+const pending = (headSubject.match(/^Release v(\d+\.\d+\.\d+)$/) || [])[1] || null;
+const pendingUntagged =
+  pending !== null &&
+  tryGit('tag', '--list', `v${pending}`) !== `v${pending}` &&
+  tryGit('ls-remote', '--tags', 'origin', `refs/tags/v${pending}`) === '';
+
+let next = wanted ?? bump(current, kind);
+const resumed = Boolean(pendingUntagged && (!wanted || wanted === pending));
+if (resumed) next = pending;
+
 if (!/^\d+\.\d+\.\d+$/.test(next)) fatal(`"${next}" is not a version like 0.2.0`);
-if (!wanted) {
+if (!wanted && !resumed) {
   const [a, b, c] = current.split('.').map(Number);
   const [x, y, z] = next.split('.').map(Number);
   if (x * 1e6 + y * 1e3 + z <= a * 1e6 + b * 1e3 + c) fatal(`${next} is not newer than ${current}`);
@@ -121,7 +134,7 @@ if (dirty && !dryRun) {
 // Build
 // ---------------------------------------------------------------------------
 
-if (!tagExists) {
+if (!tagExists && !resumed) {
   const runner = process.versions.bun ? 'bun' : 'npm';
   step(`Building with ${runner}`);
   try {
@@ -171,6 +184,8 @@ if (dryRun) {
   console.log(`  asset     release/${assetName}  ${assetBytes.byteLength} bytes`);
   if (tagExists) {
     console.log('  state     tag already exists — a real run would only retry the release and upload');
+  } else if (resumed) {
+    console.log(`  state     release commit for ${tag} is already on HEAD — a real run would tag and push it`);
   } else {
     console.log('  writes    package.json, README.md');
     console.log(`  commit    Release ${tag}`);
@@ -183,7 +198,7 @@ if (dryRun) {
 }
 
 // ---------------------------------------------------------------------------
-// Bump the version and the README link
+// Bump the version and the README link, commit, tag, push
 // ---------------------------------------------------------------------------
 
 const readmePath = join(root, 'README.md');
@@ -196,26 +211,28 @@ if (!linkPattern.test(readme)) {
   );
 }
 
-if (!tagExists) {
-  pkg.version = next;
-  writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
-  readme = readme.replace(linkPattern, `(v${next})](https://github.com/${owner}/${repo}/releases/download/${tag}/${assetName})`);
-  writeFileSync(readmePath, readme);
-
-  // Git needs an author; without one configured, sign as the repo's GitHub
-  // account rather than refusing to commit.
+if (tagExists) {
+  step(`Tag ${tag} already exists — retrying the release for it`);
+} else {
+  // Git needs an author for the commit and for the annotated tag; with none
+  // configured, sign as the repo's GitHub account rather than refusing to ship.
   const author = tryGit('config', 'user.name') || owner;
   const email = tryGit('config', 'user.email') || `${owner}@users.noreply.github.com`;
+  const as = ['-c', `user.name=${author}`, '-c', `user.email=${email}`];
 
-  step(`Committing and tagging ${tag}`);
-  git('add', '--', 'package.json', 'README.md', `release/${assetName}`);
-  git('-c', `user.name=${author}`, '-c', `user.email=${email}`, 'commit', '-m', `Release ${tag}`);
-  git('tag', '-a', tag, '-m', `Paper Riot prototype ${next}`);
+  step(resumed ? `Finishing ${tag} from the release commit already on HEAD` : `Committing and tagging ${tag}`);
+  if (!resumed) {
+    pkg.version = next;
+    writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
+    readme = readme.replace(linkPattern, `(v${next})](https://github.com/${owner}/${repo}/releases/download/${tag}/${assetName})`);
+    writeFileSync(readmePath, readme);
+    git('add', '--', 'package.json', 'README.md', `release/${assetName}`);
+    git(...as, 'commit', '-m', `Release ${tag}`);
+  }
+  git(...as, 'tag', '-a', tag, '-m', `Paper Riot prototype ${next}`);
   git('push', 'origin', branch);
   git('push', 'origin', tag);
   console.log(`  pushed ${git('rev-parse', '--short', 'HEAD')} and ${tag}`);
-} else {
-  step(`Tag ${tag} already exists — retrying the release for it`);
 }
 
 // ---------------------------------------------------------------------------
