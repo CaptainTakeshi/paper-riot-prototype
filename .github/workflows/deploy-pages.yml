@@ -30,6 +30,11 @@ jobs:
         run: bun run build
       - name: Build the single-file download
         run: bun run standalone
+      # Turns Pages on with the Actions source the first time this runs, so a
+      # fresh repo doesn't need a manual trip to Settings → Pages.
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
