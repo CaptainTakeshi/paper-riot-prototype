@@ -42,6 +42,11 @@ const LY = 86;
 export const MAP_VIEW = { x: LX, y: LY, size: L };
 export const MAP_ZOOM_MIN = 1;
 export const MAP_ZOOM_MAX = 3.6;
+/**
+ * How close the map opens. At the minimum zoom the clamp pins the camera to the
+ * centre of the state, so opening on the player needs a zoom that can pan.
+ */
+export const MAP_OPEN_ZOOM = 2;
 
 /** World point to screen point, for the camera's current zoom and centre. */
 export function mapProject(cam: MapCam, wx: number, wz: number): { x: number; y: number } {
@@ -538,14 +543,12 @@ export function drawMapScreen(ctx: CanvasRenderingContext2D, v: MapView): void {
     stroke: null,
   });
 
-  // Bottom bar: the district under the middle of the view, in the green the
-  // pause map uses for place names, marked when it is where you are standing.
-  const looking = DISTRICTS.find(
-    (d) => cam.x >= d.x0 && cam.x < d.x1 && cam.z >= d.z0 && cam.z < d.z1,
-  );
-  const where = looking ? looking.name : v.district;
+  // Bottom bar: where you are standing, in the green the pause map uses for
+  // place names. It names the player's district rather than the one under the
+  // middle of the view, which is the middle of the state whenever the map is
+  // zoomed out.
   paperRect(ctx, 24, 676, 268, 30, '#3f733c', 537, 0.5, { shadow: 0.2, stroke: null });
-  paperText(ctx, where === v.district ? `${where}   ·   YOU` : where, 40, 697, 11, PAL.paper, {
+  paperText(ctx, v.district, 40, 697, 11, PAL.paper, {
     shadow: 0,
     stroke: null,
   });

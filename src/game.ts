@@ -102,6 +102,7 @@ import { SETTINGS, dayMul, resetSettings, viewMul } from './settings';
 import { PhoneTask, PhoneView, appDef, drawPhone, formatMoney, phonePick } from './phone';
 import { ringSound } from './ring';
 import {
+  MAP_OPEN_ZOOM,
   MAP_VIEW,
   MAP_ZOOM_MAX,
   MAP_ZOOM_MIN,
@@ -1724,7 +1725,13 @@ export class Game {
   toggleMap(): void {
     if (this.mode !== 'playing' || this.talkNpc) return;
     this.mapOpen = !this.mapOpen;
-    if (this.mapOpen) this.mapCam = { x: 0, z: 0, zoom: 1 };
+    if (this.mapOpen) {
+      // Open on the player rather than the middle of the state: at the minimum
+      // zoom the clamp cannot pan at all, so the screen always started on
+      // Strip Mall Flats wherever you had walked to.
+      this.mapCam = { x: this.cam.x, z: this.cam.z, zoom: MAP_OPEN_ZOOM };
+      mapClamp(this.mapCam);
+    }
     this.shootHeld = false;
     this.keys.clear();
     if (this.mapOpen && typeof document !== 'undefined' && document.pointerLockElement) {
