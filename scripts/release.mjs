@@ -74,6 +74,10 @@ if (branch !== 'main' && !dryRun) {
   fatal(`on branch "${branch}" — releases are cut from main`);
 }
 
+// Tags from earlier drops live on the remote. A fresh clone can have none, and
+// then the "since last tag" notes come out empty without saying so.
+tryGit('fetch', '--tags', '--quiet', 'origin');
+
 // ---------------------------------------------------------------------------
 // Version
 // ---------------------------------------------------------------------------
