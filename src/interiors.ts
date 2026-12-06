@@ -2,7 +2,7 @@
 // merchant behind a counter. A shop is a room drawn in the same projection as
 // the world — floor quad, four segmented walls, cut-out furniture — so walking
 // in keeps the camera, the controls and the look and only changes the set.
-import { EYE, PAL, VIEW_H, VIEW_W } from './config';
+import { PAL, VIEW_H, VIEW_W } from './config';
 import { Cam, fillGroundQuad, projectAt } from './renderer';
 import { hash, paperEllipse, paperRect, paperText } from './paper';
 import { drawEnemy, shopGlass } from './art';
@@ -106,13 +106,14 @@ const CARD_Y = 76;
 const CARD_Z = -214;
 const COUNTER_Z = -190;
 const COUNTER_TOP = 62;
+const COUNTER = '#8a6b4a';
 /** Card size and pitch, in world units. */
 const CARD_W = 56;
 const CARD_H = 32;
 const CARD_STEP = 78;
 
 /** The screen rectangle of one price card, so the aim can pick it. */
-export interface CardRect {
+interface CardRect {
   i: number;
   x: number;
   y: number;
@@ -222,14 +223,14 @@ function stand(
   x: number,
   z: number,
   scale: number,
-  draw: (c: CanvasRenderingContext2D, s: number) => void,
+  draw: (c: CanvasRenderingContext2D) => void,
 ): void {
   const p = projectAt(cam, x, z, 0);
   if (!p) return;
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.scale(p.s * scale, p.s * scale);
-  draw(ctx, p.s);
+  draw(ctx);
   ctx.restore();
 }
 
@@ -244,7 +245,7 @@ export interface InteriorView {
 
 /**
  * The room. Everything is painted back to front: ceiling, floor, the four
- * walls, then the furniture standing against them, the merchant, the counter
+ * walls, the furniture standing against them, the counter, the clerk beside it
  * and the price cards.
  */
 export function drawInterior(ctx: CanvasRenderingContext2D, cam: Cam, v: InteriorView): void {
@@ -319,7 +320,6 @@ export function drawInterior(ctx: CanvasRenderingContext2D, cam: Cam, v: Interio
         }
       });
     }
-  } else {
   }
 
   // The food counter's own kit, at the two far corners where the counter does
@@ -358,10 +358,10 @@ export function drawInterior(ctx: CanvasRenderingContext2D, cam: Cam, v: Interio
     ctx.save();
     ctx.translate(cFront.x, cFront.y);
     ctx.scale(cFront.s, cFront.s);
-    paperRect(ctx, -170, -COUNTER_TOP, 340, COUNTER_TOP, '#8a6b4a', v.seed + 111, 1.3, { shadow: 0.26 });
+    paperRect(ctx, -170, -COUNTER_TOP, 340, COUNTER_TOP, COUNTER, v.seed + 111, 1.3, { shadow: 0.26 });
     paperRect(ctx, -178, -COUNTER_TOP - 8, 356, 12, '#b39870', v.seed + 112, 0.9, { shadow: 0.18, edge: 1.2 });
     for (let i = 0; i < 3; i++) {
-      paperRect(ctx, -150 + i * 110, -COUNTER_TOP + 14, 84, 34, shadeOf('#8a6b4a', -0.08), v.seed + 113 + i, 0.5, {
+      paperRect(ctx, -150 + i * 110, -COUNTER_TOP + 14, 84, 34, shadeOf(COUNTER, -0.08), v.seed + 113 + i, 0.5, {
         shadow: 0.1,
         edge: 1.1,
       });
@@ -369,13 +369,11 @@ export function drawInterior(ctx: CanvasRenderingContext2D, cam: Cam, v: Interio
     ctx.restore();
   }
 
-  // The clerk, over the counter rather than behind its flat card: a billboard
-  // can only cover what it covers, and cutting the person off at the knees read
-  // as a head on a shelf. Drawn after the counter, before the price tags.
+  // The clerk stands at the end of the counter, drawn after it: a billboard only
+  // covers what it covers, so behind the counter's flat card they were cut off
+  // at the waist and read as a head on a shelf.
   const look = CIV_LOOKS[v.seed % CIV_LOOKS.length];
   const apron = v.shop === 'guns' ? '#5c4630' : v.shop === 'clothes' ? '#b8332c' : '#d9d3c5';
-  // At the end of the counter rather than behind it, so a flat counter card does
-  // not swallow their legs or their waist.
   stand(ctx, cam, 215, ROOM.z0 + 70, 1.16, (c) => {
     drawEnemy(
       c,
@@ -545,6 +543,3 @@ export function doorOf(b: { x: number; z: number; w: number; face: number }): { 
   const d = b.w * 0.5 + 46;
   return { x: b.x + Math.sin(b.face) * d, z: b.z + Math.cos(b.face) * d };
 }
-
-/** The eye height the room is framed from, so the door apron matches outside. */
-export const INTERIOR_EYE = EYE;

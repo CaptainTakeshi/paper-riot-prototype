@@ -3944,7 +3944,7 @@ export class Game {
   }
 
   /** The room, drawn instead of the street, with a counter's own small HUD. */
-  private renderInterior(ctx: CanvasRenderingContext2D, _dt: number): void {
+  private renderInterior(ctx: CanvasRenderingContext2D): void {
     const iv = this.interior;
     if (!iv) return;
     const def = SHOPS[iv.kind];
@@ -4070,7 +4070,7 @@ export class Game {
   render(ctx: CanvasRenderingContext2D, dt = 1 / 60): void {
     // A shop is its own set, drawn instead of the street.
     if (this.interior) {
-      this.renderInterior(ctx, dt);
+      this.renderInterior(ctx);
       return;
     }
     // The same pose the reticle and shot use this frame.
