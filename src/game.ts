@@ -1,4 +1,5 @@
 import {
+  BUILDING_R,
   DISTRICTS,
   District,
   EYE,
@@ -1205,7 +1206,7 @@ export class Game {
     for (const b of this.buildings) {
       const dx = this.cam.x - b.x;
       const dz = this.cam.z - b.z;
-      const rad = b.w * 0.36;
+      const rad = b.w * BUILDING_R;
       const dist = Math.hypot(dx, dz);
       if (dist < rad && dist > 0.001) {
         this.cam.x = b.x + (dx / dist) * rad;
@@ -2583,7 +2584,7 @@ export class Game {
     for (const b of this.buildings) {
       // A building is a circle in plan, so the round meets the wall exactly
       // where the line crosses it: no marching along the ray.
-      const r = b.w * 0.36;
+      const r = b.w * BUILDING_R;
       const dx = b.x - ox;
       const dz = b.z - oz;
       const along = dx * fx + dz * fz;
@@ -2736,7 +2737,7 @@ export class Game {
     for (const b of this.buildings) {
       const dx = e.x - b.x;
       const dz = e.z - b.z;
-      const rad = b.w * 0.36 + e.radius * 0.5;
+      const rad = b.w * BUILDING_R + e.radius * 0.5;
       const d = Math.hypot(dx, dz);
       if (d >= rad) continue;
       if (d < 0.001) {
@@ -2766,7 +2767,7 @@ export class Game {
     for (const b of this.buildings) {
       // A building is a circle in plan, the same one the rounds and the camera
       // already meet, so the sight line cuts it exactly where the wall is.
-      const r = b.w * 0.36;
+      const r = b.w * BUILDING_R;
       const cx = b.x - ox;
       const cz = b.z - oz;
       const along = cx * nx + cz * nz;

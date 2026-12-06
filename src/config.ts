@@ -104,6 +104,13 @@ export const ROAD_W = 200;
 export const SIDEWALK = 58;
 export const LANE = 56;
 
+/**
+ * A building is a circle in plan, not a box, and this fraction of its width is
+ * the wall every system meets: your step, a round, an enemy's body, a sight
+ * line. One number, so none of them can drift off the others.
+ */
+export const BUILDING_R = 0.36;
+
 // Character options for the paper doll.
 export const SKIN_TONES = ['#f2d3b3', '#e9bb92', '#c98d63', '#8a5b3a', '#5c3b26'];
 
