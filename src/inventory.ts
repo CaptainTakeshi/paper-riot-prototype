@@ -1,0 +1,227 @@
+// What you are carrying: a paper wheel of weapons. No grid, no bags — a gun
+// takes the next empty spoke and you flick the ring to reach it.
+
+export type ItemKind = 'weapon' | 'bag' | 'outfit' | 'junk';
+
+export interface ItemDef {
+  id: string;
+  name: string;
+  kind: ItemKind;
+  w: number;
+  h: number;
+  color: string;
+  note: string;
+  /** weapon */
+  dmg?: number;
+  mag?: number;
+  rate?: number;
+  spread?: number;
+  /** bag */
+  rows?: number;
+  /** outfit */
+  shirt?: string;
+  pants?: string;
+}
+
+export const ITEMS: Record<string, ItemDef> = {
+  pistol: {
+    id: 'pistol',
+    name: 'TAPE PISTOL',
+    kind: 'weapon',
+    w: 2,
+    h: 1,
+    color: '#4f5d69',
+    dmg: 34,
+    mag: 12,
+    rate: 7,
+    spread: 0.04,
+    note: 'Reliable. Mostly tape.',
+  },
+  smg: {
+    id: 'smg',
+    name: 'SWAMP SMG',
+    kind: 'weapon',
+    w: 3,
+    h: 2,
+    color: '#3b4653',
+    dmg: 19,
+    mag: 30,
+    rate: 13,
+    spread: 0.05,
+    note: 'Sprays like a sprinkler.',
+  },
+  shotgun: {
+    id: 'shotgun',
+    name: 'GATOR BREACHER',
+    kind: 'weapon',
+    w: 4,
+    h: 2,
+    color: '#6b4a2f',
+    dmg: 86,
+    mag: 6,
+    rate: 1.8,
+    spread: 0.03,
+    note: 'Loud. Very Florida.',
+  },
+  rifle: {
+    id: 'rifle',
+    name: 'PALMETTO AR',
+    kind: 'weapon',
+    w: 4,
+    h: 2,
+    color: '#6f6352',
+    dmg: 48,
+    mag: 20,
+    rate: 5.5,
+    spread: 0.016,
+    note: 'For when the gators fight back.',
+  },
+  fanny: {
+    id: 'fanny',
+    name: 'FANNY PACK',
+    kind: 'bag',
+    w: 2,
+    h: 1,
+    color: '#c96a2f',
+    rows: 1,
+    note: 'One more row of pockets.',
+  },
+  duffel: {
+    id: 'duffel',
+    name: 'DUFFEL BAG',
+    kind: 'bag',
+    w: 3,
+    h: 2,
+    color: '#3f6b4a',
+    rows: 2,
+    note: 'Two more rows. Smells like a motel.',
+  },
+  ruck: {
+    id: 'ruck',
+    name: 'HUMID RUCK',
+    kind: 'bag',
+    w: 4,
+    h: 3,
+    color: '#55684a',
+    rows: 4,
+    note: 'Four more rows. Heavy with regret.',
+  },
+  tank: {
+    id: 'tank',
+    name: 'TANK TOP',
+    kind: 'outfit',
+    w: 1,
+    h: 1,
+    color: '#d9d3c5',
+    shirt: '#d9d3c5',
+    pants: '#3d4e69',
+    note: 'Peak Sweatport formal.',
+  },
+  hawaiian: {
+    id: 'hawaiian',
+    name: 'HAWAIIAN SHIRT',
+    kind: 'outfit',
+    w: 2,
+    h: 2,
+    color: '#e0ad3c',
+    shirt: '#e0ad3c',
+    pants: '#c2b184',
+    note: 'Loud enough to scare cops.',
+  },
+  camo: {
+    id: 'camo',
+    name: 'SWAMP CAMO',
+    kind: 'outfit',
+    w: 2,
+    h: 2,
+    color: '#4e7b3f',
+    shirt: '#4e7b3f',
+    pants: '#3f4a35',
+    note: 'Blends into the bayou. Mostly.',
+  },
+  poncho: {
+    id: 'poncho',
+    name: 'PONCHO',
+    kind: 'outfit',
+    w: 2,
+    h: 2,
+    color: '#8a5b3a',
+    shirt: '#8a5b3a',
+    pants: '#5b6e4a',
+    note: 'A tarp with ambitions.',
+  },
+  soda: {
+    id: 'soda',
+    name: 'WARM SODA',
+    kind: 'junk',
+    w: 1,
+    h: 1,
+    color: '#b8332c',
+    note: 'Been in the sun since Tuesday.',
+  },
+  tooth: {
+    id: 'tooth',
+    name: 'GATOR TOOTH',
+    kind: 'junk',
+    w: 1,
+    h: 1,
+    color: '#e6dcc0',
+    note: 'Somebody is missing this.',
+  },
+  cream: {
+    id: 'cream',
+    name: 'SUN CREAM',
+    kind: 'junk',
+    w: 1,
+    h: 2,
+    color: '#f2e3b8',
+    note: 'SPF 4. Optimistic.',
+  },
+  phone: {
+    id: 'phone',
+    name: 'CRACKED PHONE',
+    kind: 'junk',
+    w: 1,
+    h: 2,
+    color: '#2b2724',
+    note: 'Still has 3% and one contact.',
+  },
+};
+
+/**
+ * The wheel's eight spokes, in order. Slot 0 is the pistol you start with;
+ * picking a gun up drops it in the next empty spoke, the way a wheel in any
+ * open world fills itself as you go.
+ */
+export class Loadout {
+  slots: (string | null)[] = ['pistol', null, null, null, null, null, null, null];
+  /** The spoke currently in hand. */
+  sel = 0;
+
+  get current(): ItemDef {
+    return ITEMS[this.slots[this.sel] ?? 'pistol'];
+  }
+
+  has(def: string): boolean {
+    return this.slots.includes(def);
+  }
+
+  equip(i: number): boolean {
+    if (!this.slots[i]) return false;
+    const changed = this.sel !== i;
+    this.sel = i;
+    return changed;
+  }
+
+  /** A weapon takes a spoke of its own; anything else is just carried along. */
+  add(def: string): boolean {
+    const d = ITEMS[def];
+    if (!d) return false;
+    if (d.kind !== 'weapon') return true;
+    if (this.has(def)) return true;
+    const free = this.slots.indexOf(null);
+    if (free < 0) return false;
+    this.slots[free] = def;
+    return true;
+  }
+}

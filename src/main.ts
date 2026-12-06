@@ -1,0 +1,393 @@
+import { PAL, VIEW_H, VIEW_W } from './config';
+import { Game } from './game';
+import { Intro } from './intro';
+import { IntroAudio } from './intro-audio';
+import { paperText } from './paper';
+import { unlockAudio } from './ring';
+import { SETTINGS, resScale, sensMul } from './settings';
+
+const canvas = document.getElementById('game') as HTMLCanvasElement;
+
+canvas.width = VIEW_W;
+canvas.height = VIEW_H;
+const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+
+const game = new Game();
+
+/**
+ * The reel plays the first time the tab is opened, then stays out of the way
+ * of reloads; a new session (a new tab) gets it again.
+ */
+const INTRO_SEEN = 'paper-riot:intro-seen';
+function isFirstLaunch(): boolean {
+  try {
+    if (sessionStorage.getItem(INTRO_SEEN)) return false;
+    sessionStorage.setItem(INTRO_SEEN, '1');
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+const intro = new Intro();
+const introAudio = new IntroAudio();
+
+// A reload in the same session opens with the reel already over.
+if (!isFirstLaunch()) intro.skip();
+
+// The pause menu can ask for the reel again at any point in a run.
+game.onReplayIntro = () => intro.reset();
+
+/** Any click or key during the reel just ends it and hands over to the game. */
+function skipsIntro(): boolean {
+  if (intro.done) return false;
+  intro.skip();
+  return true;
+}
+
+const SENS_LOCKED = 0.0024;
+const SENS_DRAG = 0.0030;
+let dragging = false;
+let mapDragging = false;
+
+/**
+ * Where a pointer event lands in 1280x720 game units, kept on the game so the
+ * menu draws its hover from the same spot. Every click reads its own position: a
+ * click with no fresh hover first (a fast second click, or one on a panel that
+ * has just appeared under the cursor) used to be tested against the old spot and
+ * swallowed.
+ */
+function aim(ev: MouseEvent): void {
+  const r = canvas.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return;
+  game.mouseX = ((ev.clientX - r.left) / r.width) * VIEW_W;
+  game.mouseY = ((ev.clientY - r.top) / r.height) * VIEW_H;
+}
+
+function requestLock(ev: MouseEvent): void {
+  // Only a real gesture may take the pointer: a framed preview refuses it and
+  // a synthetic click has no user activation, and both log a browser error.
+  if (!ev.isTrusted || window.self !== window.top) return;
+  try {
+    const r = canvas.requestPointerLock() as unknown as Promise<void> | undefined;
+    if (r && typeof r.catch === 'function') r.catch(() => undefined);
+  } catch {
+    // Pointer lock is optional; dragging still turns the camera.
+  }
+}
+
+canvas.addEventListener('mousedown', (ev) => {
+  aim(ev);
+  // The browser only grants sound after a real gesture; this is that gesture.
+  // With sound switched off there is nothing to buy, so the click just skips.
+  const arming = ev.isTrusted && !intro.armed && SETTINGS.sound;
+  if (ev.isTrusted) {
+    unlockAudio();
+    intro.armed = true;
+  }
+  // On the reel the first click buys the sound, and only the next one skips.
+  if (!intro.done && arming) return;
+  if (skipsIntro()) return;
+  if (game.mapOpen) {
+    if (ev.button === 0) {
+      mapDragging = true;
+      game.mapDragStart(game.mouseX, game.mouseY);
+    }
+    return;
+  }
+  if (game.phoneOpen) {
+    if (ev.button === 0) game.phoneClick(game.mouseX, game.mouseY);
+    return;
+  }
+  if (game.mode === 'paused') {
+    game.uiClick(game.mouseX, game.mouseY);
+    return;
+  }
+  if (game.talkNpc) {
+    if (ev.button === 0) game.interact();
+    return;
+  }
+  if (game.wheelOpen) return;
+  // The title card only leads to the changing room.
+  if (game.mode === 'title') {
+    game.toCustomize();
+    return;
+  }
+  if (game.mode === 'customize') {
+    game.start();
+    return;
+  }
+  if (game.mode === 'over') {
+    game.respawn();
+    return;
+  }
+  dragging = true;
+  if (ev.button === 0) {
+    game.shootHeld = true;
+    if (!game.pointerLocked) requestLock(ev);
+  }
+});
+
+window.addEventListener('mouseup', () => {
+  dragging = false;
+  mapDragging = false;
+  game.shootHeld = false;
+});
+
+canvas.addEventListener(
+  'wheel',
+  (ev) => {
+    if (!game.mapOpen) return;
+    ev.preventDefault();
+    aim(ev);
+    game.mapZoomAt(game.mouseX, game.mouseY, ev.deltaY < 0 ? 1.2 : 1 / 1.2);
+  },
+  { passive: false },
+);
+
+window.addEventListener('mousemove', (ev) => {
+  aim(ev);
+  if (game.mapOpen) {
+    if (mapDragging) game.mapDragMove(game.mouseX, game.mouseY);
+    return;
+  }
+  if (game.wheelOpen) {
+    if (game.pointerLocked) game.wheelMove(ev.movementX, ev.movementY);
+    return;
+  }
+  if (game.talkNpc) return;
+  if (game.mode !== 'playing') return;
+  const sens = sensMul();
+  if (game.pointerLocked) game.lookBy(ev.movementX * SENS_LOCKED * sens, ev.movementY * SENS_LOCKED * sens);
+  else if (dragging) game.lookBy(ev.movementX * SENS_DRAG * sens, ev.movementY * SENS_DRAG * sens);
+});
+
+document.addEventListener('pointerlockchange', () => {
+  game.pointerLocked = document.pointerLockElement === canvas;
+});
+
+canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
+
+window.addEventListener('keydown', (ev) => {
+  const key = ev.key.toLowerCase();
+
+  if (skipsIntro()) return;
+
+  // Space is the handbrake and Tab swaps pages; neither should move the focus.
+  if (key === ' ' || key === 'tab') ev.preventDefault();
+
+  if (game.phoneOpen) {
+    if (key === 'p' || key === 'escape') game.closePhone();
+    else if (key === 'enter') game.answerCall();
+    return;
+  }
+
+  if (game.mapOpen) {
+    if (key === 'm' || key === 'escape') {
+      game.closeMap();
+      return;
+    }
+    if (key.startsWith('arrow')) ev.preventDefault();
+    if (key === 'w' || key === 'a' || key === 's' || key === 'd' || key.startsWith('arrow')) {
+      game.keys.add(key);
+    }
+    return;
+  }
+
+  // The pause menu owns the keyboard while it is up.
+  if (game.mode === 'paused') {
+    game.uiKey(key);
+    return;
+  }
+
+  // The title card opens the changing room, on any of the usual keys.
+  if (game.mode === 'title') {
+    if (key === 'enter' || key === ' ' || key === 'escape') game.toCustomize();
+    return;
+  }
+
+  // A ringing handset can be picked up without opening the phone.
+  if (game.incoming && !game.talkNpc && key === 'enter') {
+    game.answerCall();
+    return;
+  }
+
+  if (key === 'tab') {
+    // Held, not tapped: the wheel is up while the key is down and the spoke is
+    // taken when it comes back up.
+    if (!ev.repeat) game.openWheel();
+    return;
+  }
+  if (game.talkNpc) {
+    if (key === 'e' || key === 'enter') game.interact();
+    if (key === 'escape') game.endTalk();
+    return;
+  }
+  if (game.wheelOpen) {
+    if (key === 'escape') game.closeWheel(false);
+    return;
+  }
+  if (key === 'p') {
+    game.togglePhone();
+    return;
+  }
+  if (key === 'm') {
+    game.toggleMap();
+    return;
+  }
+  if (key === 'e') {
+    game.interact();
+    return;
+  }
+
+  if (game.mode === 'customize') {
+    if (key === 'arrowup') {
+      ev.preventDefault();
+      game.stepRow(-1);
+    } else if (key === 'arrowdown') {
+      ev.preventDefault();
+      game.stepRow(1);
+    } else if (key === 'arrowleft') {
+      ev.preventDefault();
+      game.changeOption(-1);
+    } else if (key === 'arrowright') {
+      ev.preventDefault();
+      game.changeOption(1);
+    } else if (key === 'enter') {
+      game.start();
+    }
+    return;
+  }
+
+  if (key === 'escape') {
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (game.mode === 'playing') game.openPause();
+    return;
+  }
+  if (key === 'enter') {
+    if (game.mode === 'over') game.respawn();
+    return;
+  }
+  if (key === 'r') {
+    game.reload();
+    return;
+  }
+  if (key === 'v') {
+    game.toggleView();
+    return;
+  }
+  if (key === 'arrowup' || key === 'arrowdown' || key === 'arrowleft' || key === 'arrowright') {
+    ev.preventDefault();
+  }
+  game.keys.add(key);
+});
+
+window.addEventListener('keyup', (ev) => {
+  const key = ev.key.toLowerCase();
+  if (key === 'tab') {
+    game.closeWheel();
+    return;
+  }
+  game.keys.delete(key);
+});
+
+window.addEventListener('blur', () => {
+  game.keys.clear();
+  game.shootHeld = false;
+  // A wheel held open across an alt-tab would keep the run in slow motion with
+  // the key stuck down: put it away instead of equipping whatever was under it.
+  game.closeWheel(false);
+  dragging = false;
+  mapDragging = false;
+});
+
+const vignette = ctx.createRadialGradient(
+  VIEW_W / 2,
+  VIEW_H / 2,
+  VIEW_H * 0.4,
+  VIEW_W / 2,
+  VIEW_H / 2,
+  VIEW_H * 1.0,
+);
+vignette.addColorStop(0, 'rgba(24,18,14,0)');
+vignette.addColorStop(1, 'rgba(24,18,14,0.32)');
+
+/**
+ * Keep the backing store at the chosen render resolution, packing the sheet.
+ * It also follows the displayed size: on a window wider than 1280 the browser
+ * used to stretch the finished frame, which softened every drawn line.
+ */
+let curScale = 0;
+function fitCanvas(): number {
+  const s = resScale();
+  if (s !== curScale) {
+    curScale = s;
+    canvas.width = Math.round(VIEW_W * s);
+    canvas.height = Math.round(VIEW_H * s);
+  }
+  return s;
+}
+
+let last = performance.now();
+let fps = 0;
+let fpsT = 0;
+let fpsN = 0;
+
+function frame(now: number): void {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+
+  // Give the effects bed to the audio thread as soon as there is a running
+  // context, so the first burst of a run is not the sound that pays for it.
+  game.sfx.warmUp();
+
+  // Everything is laid out in 1280x720 paper units; the resolution setting only
+  // changes how many pixels carry it.
+  const scale = fitCanvas();
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.clearRect(0, 0, VIEW_W, VIEW_H);
+
+  // The reel's clock is advanced first, so this frame's sound and picture are
+  // both read from the same reading of it instead of from the frame before.
+  if (!intro.done) intro.update(now);
+  const onReel = !intro.done;
+  introAudio.sync(onReel ? intro.t : null);
+
+  if (onReel) {
+    // The reel freezes the run, so nothing else would drive the weather down:
+    // a replay begun in the rain played under the whole film, and a strike in
+    // flight rang on over the studio card.
+    game.sound.setRain(0);
+    game.sound.silence();
+    intro.draw(ctx);
+    // The reel is a picture like any other, so the setting holds on it too.
+    if (SETTINGS.hdr) game.hdr.apply(ctx, dt, game.hour);
+  } else {
+    game.update(dt);
+    game.render(ctx, dt);
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  }
+
+  fpsT += dt;
+  fpsN += 1;
+  if (fpsT >= 0.35) {
+    fps = Math.round(fpsN / fpsT);
+    fpsT = 0;
+    fpsN = 0;
+  }
+  // The counter shares the corner with the map's control hints, so it steps
+  // aside while the map is up.
+  if (SETTINGS.fps && fps > 0 && !game.mapOpen && intro.done) {
+    paperText(ctx, `${fps} FPS`, VIEW_W - 24, VIEW_H - 16, 12, PAL.paper, {
+      align: 'right',
+      shadow: 0.4,
+      stroke: PAL.ink,
+    });
+  }
+
+  requestAnimationFrame(frame);
+}
+
+requestAnimationFrame(frame);
