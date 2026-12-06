@@ -1,0 +1,35 @@
+name: verify
+
+# The download in the repo has to match the source that produced it. This
+# rebuilds release/paper-riot.html and fails if the committed copy differs, so a
+# source change can't leave the thing people download behind.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  single-file:
+    name: Download matches source
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install
+        run: bun install --frozen-lockfile
+      - name: Rebuild the download
+        run: bun run release
+      - name: Compare with the committed copy
+        run: |
+          if ! git diff --quiet -- release/paper-riot.html; then
+            echo "::error file=release/paper-riot.html::out of date — run 'bun run release' and commit the result"
+            git diff --stat -- release/paper-riot.html
+            exit 1
+          fi
+          echo "release/paper-riot.html is current ($(stat -c%s release/paper-riot.html) bytes)"
