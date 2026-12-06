@@ -42,11 +42,6 @@ const LY = 86;
 export const MAP_VIEW = { x: LX, y: LY, size: L };
 export const MAP_ZOOM_MIN = 1;
 export const MAP_ZOOM_MAX = 3.6;
-/**
- * How close the map opens. At the minimum zoom the clamp pins the camera to the
- * centre of the state, so opening on the player needs a zoom that can pan.
- */
-export const MAP_OPEN_ZOOM = 2;
 
 /** World point to screen point, for the camera's current zoom and centre. */
 export function mapProject(cam: MapCam, wx: number, wz: number): { x: number; y: number } {
@@ -62,12 +57,33 @@ export function mapUnproject(cam: MapCam, sx: number, sy: number): { x: number; 
   return { x: cam.x - half + (sx - LX) / k, z: cam.z - half + (sy - LY) / k };
 }
 
+/**
+ * How close the map opens. At the minimum zoom the clamp pins the camera to the
+ * centre of the state, so opening on the player needs a zoom that can pan.
+ */
+export const MAP_OPEN_ZOOM = 2;
+
+/**
+ * How close the map opens on a player at a given spot: far enough in that the
+ * clamp is able to put them in the middle of the sheet. Someone standing at the
+ * edge of the world needs the closest view the map has.
+ */
+export function mapOpenZoom(x: number, z: number): number {
+  const far = Math.max(Math.abs(x), Math.abs(z));
+  if (far >= WORLD) return MAP_ZOOM_MAX;
+  return Math.min(MAP_ZOOM_MAX, Math.max(MAP_OPEN_ZOOM, WORLD / (WORLD - far)));
+}
+
 /** Keep the camera inside the state, and the zoom inside its range. */
 export function mapClamp(cam: MapCam): void {
   cam.zoom = Math.max(MAP_ZOOM_MIN, Math.min(MAP_ZOOM_MAX, cam.zoom));
-  const half = WORLD / cam.zoom;
-  cam.x = Math.max(-WORLD + half, Math.min(WORLD - half, cam.x));
-  cam.z = Math.max(-WORLD + half, Math.min(WORLD - half, cam.z));
+  // The sheet has to cover the state when pulled all the way back, which is the
+  // reach the old clamp always used. Zoomed in it may travel further out, up to
+  // the edge of the world, so the map can sit on a player at the coast instead
+  // of leaving them off to one side. Past the coast there is only paper sea.
+  const reach = (WORLD * (1 - 1 / cam.zoom)) / (1 - 1 / MAP_ZOOM_MAX);
+  cam.x = Math.max(-reach, Math.min(reach, cam.x));
+  cam.z = Math.max(-reach, Math.min(reach, cam.z));
 }
 
 function money(n: number): string {
@@ -552,6 +568,21 @@ export function drawMapScreen(ctx: CanvasRenderingContext2D, v: MapView): void {
     shadow: 0,
     stroke: null,
   });
+
+  // Beside it, quieter, whatever the middle of the view is over, so panning the
+  // map still says what you have landed on. Nothing is printed over open water.
+  const looking = DISTRICTS.find(
+    (d) => cam.x >= d.x0 && cam.x < d.x1 && cam.z >= d.z0 && cam.z < d.z1,
+  );
+  if (looking) {
+    paperRect(ctx, 300, 680, 212, 22, PAL.kraft, 538, 0.5, { shadow: 0.16, stroke: null });
+    paperText(ctx, 'VIEW', 314, 695, 8, PAL.kraftDark, {
+      weight: 600,
+      shadow: 0,
+      stroke: null,
+    });
+    paperText(ctx, looking.name, 352, 696, 9, PAL.ink, { shadow: 0, stroke: null });
+  }
   paperText(
     ctx,
     `${cam.zoom.toFixed(1)}×     SCROLL  ZOOM     DRAG  PAN     M  CLOSE     ESC  BACK`,
